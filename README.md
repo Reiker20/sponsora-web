@@ -1,59 +1,105 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Sponsora
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**Satu ruang untuk dampak nyata.** Sponsora adalah platform web yang mempertemukan penyelenggara kegiatan sosial (HIMA/UKM, komunitas, NGO/NPO) dengan perusahaan yang ingin menyalurkan dana CSR secara mudah, aman, dan transparan.
 
-## About Laravel
+- **Tema:** SDG 17, Kemitraan untuk Mencapai Tujuan (*Partnerships for the Goals*)
+- **Mata kuliah:** Proyek Perangkat Lunak (PPL), Kelompok 6
+- **Metode pengembangan:** Agile Scrum (backlog dan sprint dikelola di Jira)
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Latar Belakang
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Penyelenggara kegiatan sosial sering kesulitan mencari dana, sementara perusahaan punya anggaran CSR yang perlu disalurkan ke kegiatan yang kredibel. Belum ada tempat yang menyatukan keduanya dengan proses yang terverifikasi dan terdokumentasi. Sponsora menjawabnya dengan alur lengkap: publikasi proposal terverifikasi, pendanaan oleh sponsor, validasi dana, sampai laporan pertanggungjawaban.
 
-## Learning Laravel
+## Fitur Utama
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+### Organizer (penyelenggara kegiatan)
+- Mengelola profil organisasi dan dokumen legalitas.
+- Membuat, mengubah, dan mengajukan proposal event untuk diverifikasi (lengkap dengan rekening bank atau QRIS tujuan donasi).
+- Melihat komitmen masuk dari sponsor, memeriksa bukti transfer, lalu memvalidasi nominal yang benar-benar diterima. Invoice terbit otomatis setelah divalidasi.
+- Menandai event selesai, lalu menyusun **laporan keuangan** (rincian pengeluaran beserta nota) dan **laporan hasil program** (ringkasan, capaian dan dampak, kendala, dokumentasi).
+- Menerima catatan revisi dari sponsor dan mengirim ulang laporan.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### Sponsor (perusahaan)
+- Menjelajahi katalog event terverifikasi dengan pencarian dan filter kategori serta kebutuhan dana.
+- Melihat detail event, progres dana, benefit, dan organizer.
+- Mendanai event lewat pop-up tiga langkah: nominal, metode pembayaran milik organizer, dan unggah bukti transfer.
+- Memantau status komitmen di dashboard, mengunduh invoice PDF, dan melihat riwayat kemitraan.
+- Memeriksa laporan keuangan dan hasil program, lalu memberi tanggapan (diterima atau perlu revisi, termasuk penilaian per item nota).
 
-## Laravel Sponsors
+### Admin
+- Memverifikasi akun Organizer dan Sponsor beserta dokumen legalitasnya.
+- Memverifikasi proposal sebelum tayang di katalog (setujui atau tolak dengan catatan).
+- Memantau seluruh kegiatan, komitmen dana, dan kepatuhan pelaporan (belum lengkap atau terlambat).
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+### Fitur lintas peran
+- Notifikasi status (lonceng dengan penanda belum dibaca) untuk setiap perubahan proposal, komitmen, akun, dan laporan.
+- Berkas privat (legalitas, bukti transfer, nota, dokumentasi) hanya bisa dibuka oleh pihak yang berhak.
 
-### Premium Partners
+## Alur Utama
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+```
+Organizer buat proposal + rekening/QRIS
+        ↓ ajukan
+Admin verifikasi proposal  ──► tayang di katalog
+        ↓
+Sponsor danai event (nominal → metode pembayaran → unggah bukti transfer)
+        ↓
+Organizer validasi bukti & nominal  ──► invoice terbit otomatis, dana terkumpul bertambah
+        ↓
+Event selesai  ──► batas pelaporan 14 hari
+        ↓
+Organizer kirim laporan keuangan + laporan hasil program
+        ↓
+Sponsor menanggapi (diterima / perlu revisi)  ──► status event: Dilaporkan
+```
 
-## Contributing
+**Status event:** Draft → Menunggu Verifikasi → Terverifikasi (atau Perlu Revisi) → Selesai → Dilaporkan.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Teknologi
 
-## Code of Conduct
+| Bagian | Teknologi |
+|---|---|
+| Backend | PHP 8.2+, Laravel 12 |
+| Database | MySQL (pengembangan tim) atau SQLite |
+| Frontend | Blade, Tailwind CSS (CDN), Alpine.js (CDN), font Poppins |
+| Pengujian | PHPUnit 11 (`php artisan test`) |
+| Penyimpanan berkas | Disk lokal Laravel (privat) dan disk `public` untuk gambar sampul/QRIS |
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+> Tampilan memakai Tailwind dan Alpine dari CDN, jadi **butuh koneksi internet** saat aplikasi dibuka. Tidak perlu `npm run dev`.
 
-## Security Vulnerabilities
+## Prasyarat
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+- PHP 8.2 atau lebih baru (ekstensi `pdo_mysql` atau `pdo_sqlite`, `mbstring`, `fileinfo`, `gd` aktif)
+- Composer
+- MySQL (misalnya lewat XAMPP) atau SQLite
+- Git
 
-## License
+## Struktur Direktori (ringkas)
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```
+app/
+  Http/Controllers/   AdminController, OrganizerController, SponsorController,
+                      EventController, AuthController, FileController, NotificationController
+  Models/             User, OrganizerProfile, SponsorProfile, Event, Commitment,
+                      Report, ReportItem, ReportReview, Notifikasi, ...
+database/
+  migrations/         skema tabel
+  seeders/            admin, kategori, dan data contoh
+resources/views/      admin/, organizer/, sponsor/, events/, layouts/, components/, partials/
+routes/web.php        seluruh route (publik, organizer, sponsor, admin)
+tests/Feature/        pengujian fitur
+document/             PRD, desain sistem, rincian task, dan matriks test case
+```
+
+## Tim Pengembang
+
+Kelompok 6, Proyek Perangkat Lunak.
+
+| Nama | Peran |
+|---|---|
+| Mas Moh Abdulloh Al Wahabi | Product Owner dan Developer |
+| Reika Elvaretta Putri Utomo | Scrum Master dan Developer |
+| Ahfiya Zukhrotunnabila | Developer |
+| Agus Permana | Developer |

@@ -109,5 +109,3 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/pembayaran', [AdminController::class, 'pembayaran'])->name('pembayaran');
     Route::post('/pembayaran/{payment}', [AdminController::class, 'pembayaranVerifikasi'])->name('pembayaran.verifikasi');
 });
-
-
