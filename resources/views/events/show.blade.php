@@ -32,7 +32,22 @@
         <div class="h-2 rounded-full bg-gray-100"><div class="h-2 rounded-full bg-lime" style="width: {{ $event->progress }}%"></div></div>
         <div class="mt-4 flex justify-between border-t border-gray-100 pt-4">
           <div><p class="text-lg font-bold text-brand">{{ $event->mitra_count }}</p><p class="text-xs text-gray-500">Mitra Sponsor</p></div>
-          <div class="text-right"><p class="text-lg font-bold text-brand">{{ $event->sisa_hari }} Hari</p><p class="text-xs text-gray-500">Tersisa</p></div></div>
+          <div class="text-right"><p class="text-lg font-bold text-brand">{{ $event->sisa_hari }} Hari</p><p class="text-xs text-gray-500">Tersisa</p></div>
+        </div>
+
+        {{-- ===== Scrum 78 --}}
+        @php
+          $bisaLihatProgres = $u && $event->isPublic() && (
+              $u->isAdmin()
+              || ($u->isOrganizer() && $u->organizerProfile?->id === $event->organizer_id)
+              || ($u->isSponsor() && $myCommitment && ($myCommitment->status === 'Menunggu Tanggapan' || $myCommitment->nominal > 0))
+          );
+        @endphp
+        @if($bisaLihatProgres)
+          <a href="{{ route('progress.show', $event) }}" class="mt-4 block rounded-xl border border-brand/20 bg-brand-50 px-4 py-2.5 text-center text-sm font-semibold text-brand transition hover:bg-brand hover:text-white">Lihat Progres Dana &amp; Laporan →</a>
+        @endif
+
+        {{-- ===== finish ===== --}}
 
         <div class="mt-5 border-t border-gray-100 pt-5">
         {{-- ===== SPONSOR: tombol Danai Event ===== --}}

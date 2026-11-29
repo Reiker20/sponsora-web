@@ -8,6 +8,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrganizerController;
 use App\Http\Controllers\SponsorController;
+use App\Http\Controllers\ProgressController;
 use Illuminate\Support\Facades\Route;
 
 // ---------- Publik ----------
@@ -30,6 +31,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/keluar', [AuthController::class, 'logout'])->name('logout');
     Route::get('/notifikasi', [NotificationController::class, 'index'])->name('notifikasi');
     Route::get('/berkas/{jenis}/{id}', [FileController::class, 'show'])->name('files.show');
+    Route::get('/progres/{event}', [ProgressController::class, 'show'])->name('progress.show');
 });
 
 // ---------- Organizer ----------

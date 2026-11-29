@@ -97,6 +97,14 @@
             </div>
         @endif
 
+        {{-- scrum 78 --}}
+        @if($c->event->isPublic() && ($c->status === 'Menunggu Tanggapan' || ($c->status === 'Diterima' && $c->nominal > 0)))
+            <a class="mt-3 mr-4 inline-block text-sm font-semibold text-brand underline"
+               href="{{ route('progress.show', $c->event) }}">
+                Lihat progres pendanaan →
+            </a>
+        @endif
+
         {{-- Akses laporan program --}}
         @if($c->status === 'Diterima' && in_array($c->event->status, ['Selesai','Dilaporkan']))
             <a class="mt-3 inline-block text-sm font-semibold text-brand underline"
