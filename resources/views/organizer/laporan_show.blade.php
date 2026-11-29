@@ -1,3 +1,4 @@
+
 @extends('layouts.panel')
 @section('title', 'Kelola Laporan - ' . $event->judul)
 @section('crumb', 'Laporan Pertanggungjawaban')
@@ -71,6 +72,32 @@
       </div>
     @endif
 
+    {{-- SCRUM-76: Catatan Pemeriksaan Nota dari Admin --}}
+    @php
+      $itemAdminFlag = $keuangan
+          ? $keuangan->items->filter->isFlaggedByAdmin()
+          : collect();
+    @endphp
+
+    @if($itemAdminFlag->isNotEmpty())
+      <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 space-y-2 mb-4">
+        <p class="font-bold text-sm">
+          Admin menemukan {{ $itemAdminFlag->count() }} pos yang perlu diperbaiki:
+        </p>
+        @foreach($itemAdminFlag as $it)
+          <div class="rounded-xl border border-rose-200 bg-white p-3">
+            <span class="font-bold text-gray-800">{{ $it->uraian }}</span>
+            <span class="ml-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold">
+              {{ $it->status_admin }}
+            </span>
+            @if($it->catatan_admin)
+              <p class="mt-1 text-gray-700">{{ $it->catatan_admin }}</p>
+            @endif
+          </div>
+        @endforeach
+      </div>
+    @endif
+
     @php
       $isKeuanganEditable = ! $keuangan || $keuangan->isEditable();
       $danaTerkumpul = (int) $event->dana_terkumpul;
@@ -91,13 +118,35 @@
                   'nominal' => $item['nominal'] ?? '',
                   'bukti_lama' => $item['bukti_lama'] ?? null,
                   'id' => $itemId,
+                  'admin_status' => $existingItem?->status_admin,
+                  'admin_catatan' => $existingItem?->catatan_admin,
                   'reviews' => $reviews,
               ];
           }, array_values($oldItems));
       } elseif ($rows->isNotEmpty()) {
-          $initialRows = $rows->toArray();
+          // SCRUM-76: sertakan hasil pemeriksaan Admin pada setiap baris.
+          // Lookup dari relasi item agar tetap berfungsi meskipun controller belum
+          // menambahkan admin_status dan admin_catatan ke $rows.
+          $initialRows = $rows->map(function ($row) use ($keuangan) {
+              $existingItem = !empty($row['id']) && $keuangan
+                  ? $keuangan->items->firstWhere('id', $row['id'])
+                  : null;
+
+              return array_merge($row, [
+                  'admin_status' => $existingItem?->status_admin,
+                  'admin_catatan' => $existingItem?->catatan_admin,
+              ]);
+          })->toArray();
       } else {
-          $initialRows = [['uraian' => '', 'nominal' => '', 'bukti_lama' => null, 'id' => null, 'reviews' => []]];
+          $initialRows = [[
+              'uraian' => '',
+              'nominal' => '',
+              'bukti_lama' => null,
+              'id' => null,
+              'admin_status' => null,
+              'admin_catatan' => null,
+              'reviews' => [],
+          ]];
       }
     @endphp
 
@@ -106,7 +155,15 @@
       danaMasuk: {{ $danaTerkumpul }},
       rows: {{ json_encode($initialRows) }},
       tambahBaris() {
-        this.rows.push({ uraian: '', nominal: '', bukti_lama: null, id: null, reviews: [] });
+        this.rows.push({
+          uraian: '',
+          nominal: '',
+          bukti_lama: null,
+          id: null,
+          admin_status: null,
+          admin_catatan: null,
+          reviews: []
+        });
       },
       hapusBaris(idx) {
         if (this.rows.length > 1) {
@@ -114,7 +171,10 @@
         }
       },
       hasActionableReview(row) {
-        return Array.isArray(row.reviews) && row.reviews.some(r => r.status === 'Perlu Revisi' || r.status === 'Kurang Bukti');
+        return (Array.isArray(row.reviews) &&
+          row.reviews.some(r => r.status === 'Perlu Revisi' || r.status === 'Kurang Bukti'))
+          || row.admin_status === 'Perlu Revisi'
+          || row.admin_status === 'Kurang Bukti';
       },
       totalPengeluaran() {
         return this.rows.reduce((acc, row) => acc + (parseInt(row.nominal) || 0), 0);
@@ -173,7 +233,29 @@
               <template x-for="(row, idx) in rows" :key="row.id ? 'item-' + row.id : 'row-' + idx">
                 <div class="rounded-xl border p-3.5 shadow-sm space-y-3 transition"
                      :class="hasActionableReview(row) ? 'border-amber-300 bg-amber-50/20 ring-1 ring-amber-200' : 'border-gray-200 bg-white'">
-                  
+
+                  {{-- Pemeriksaan Admin per Item (SCRUM-76) --}}
+                  <template x-if="row.admin_status && row.admin_status !== 'Belum Diperiksa'">
+                    <div class="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-1.5 text-xs"
+                         :class="row.admin_status === 'Valid'
+                           ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                           : (row.admin_status === 'Kurang Bukti'
+                             ? 'border-amber-200 bg-amber-50 text-amber-800'
+                             : 'border-rose-200 bg-rose-50 text-rose-800')">
+                      <span class="font-bold text-gray-800">Admin:</span>
+                      <span class="font-bold"
+                            x-text="row.admin_status === 'Valid'
+                              ? '✅ Valid'
+                              : (row.admin_status === 'Kurang Bukti'
+                                ? '⚠️ Kurang Bukti'
+                                : '❌ Perlu Revisi')">
+                      </span>
+                      <template x-if="row.admin_catatan">
+                        <span class="italic text-gray-700" x-text="'“' + row.admin_catatan + '”'"></span>
+                      </template>
+                    </div>
+                  </template>
+
                   {{-- Evaluasi Sponsor per Item (Jika Ada Catatan Review) --}}
                   <template x-if="row.reviews && row.reviews.length > 0">
                     <div class="space-y-1.5 pb-2.5 border-b border-gray-100">
@@ -332,6 +414,26 @@
                         </div>
                       @else
                         <span class="text-xs text-gray-400 italic">Belum ada evaluasi</span>
+                      @endif
+
+                      {{-- SCRUM-76: hasil pemeriksaan Admin pada tabel read-only --}}
+                      @if($item->isCheckedByAdmin())
+                        <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                          <span class="font-semibold text-gray-700">Admin:</span>
+                          <span class="rounded-full px-2 py-0.5 text-[10px] font-bold
+                            {{ $item->status_admin === 'Valid'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : ($item->status_admin === 'Kurang Bukti'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-rose-100 text-rose-800') }}">
+                            {{ $item->status_admin }}
+                          </span>
+                          @if($item->catatan_admin)
+                            <span class="text-[11px] italic text-gray-600">
+                              "{{ $item->catatan_admin }}"
+                            </span>
+                          @endif
+                        </div>
                       @endif
                     </td>
                   </tr>
