@@ -82,7 +82,14 @@
             <a href="{{ route('events.show', $c->event) }}" class="btn btn-outline btn-sm">
               Lihat Event
             </a>
+            {{-- scrum 78 --}}
+            @if($c->event->isPublic() && ($c->status === 'Menunggu Tanggapan' || ($c->status === 'Diterima' && $c->nominal > 0)))
+              <a href="{{ route('progress.show', $c->event) }}" class="btn btn-outline btn-sm">
+                Lihat Progres
+              </a>
+            @endif
 
+            {{-- Akses laporan program --}}
             @if($c->status === 'Diterima' && in_array($c->event->status, ['Selesai', 'Dilaporkan']))
               <a href="{{ route('sponsor.laporan.show', $c->event) }}" class="btn btn-lime btn-sm">
                 Lihat Laporan Program

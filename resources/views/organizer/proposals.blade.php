@@ -43,6 +43,7 @@
 
     <div class="flex flex-wrap items-center gap-2">
       <a href="{{ route('events.show', $e) }}" class="btn btn-outline btn-sm">Detail</a>
+      @if($e->isPublic())<a href="{{ route('progress.show', $e) }}" class="btn btn-outline btn-sm">Progres</a>@endif
 
       @if($e->isEditable())
         <a href="{{ route('organizer.proposals.edit', $e) }}" class="btn btn-outline btn-sm">Ubah</a>
