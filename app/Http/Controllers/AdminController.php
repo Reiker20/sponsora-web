@@ -234,7 +234,15 @@ class AdminController extends Controller
 
     public function pelaporan(Request $request)
     {
-        $rows = $this->laporanRows()
+        $semua = $this->laporanRows();
+
+        $ringkasan = [
+            'total' => $semua->count(),
+            'belum' => $semua->where('lengkap', false)->count(),
+            'terlambat' => $semua->where('terlambat', true)->count(),
+        ];
+
+        $rows = $semua
             ->when(
                 $request->filter === 'belum',
                 fn ($c) => $c->where('lengkap', false)
@@ -247,6 +255,7 @@ class AdminController extends Controller
         return view('admin.pelaporan', [
             'rows' => $rows->values(),
             'filter' => $request->filter,
+            'ringkasan' => $ringkasan,
         ]);
     }
 

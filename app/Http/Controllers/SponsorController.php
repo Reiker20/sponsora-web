@@ -351,14 +351,21 @@ class SponsorController extends Controller
     // ---------- Inbox & Invoice Donasi Sponsor ----------
     public function inbox()
     {
-        $invoices = Commitment::where('sponsor_id', $this->me()->id)
+        $dasar = Commitment::where('sponsor_id', $this->me()->id)
             ->where('status_pembayaran', 'Terverifikasi')
-            ->whereNotNull('nomor_invoice')
+            ->whereNotNull('nomor_invoice');
+
+        $ringkasan = [
+            'jumlah' => (clone $dasar)->count(),
+            'total' => (int) (clone $dasar)->sum('nominal'),
+        ];
+
+        $invoices = (clone $dasar)
             ->with(['event.organizer', 'event.category'])
             ->latest('tanggal_validasi')
             ->paginate(10);
 
-        return view('sponsor.inbox', compact('invoices'));
+        return view('sponsor.inbox', compact('invoices', 'ringkasan'));
     }
 
     public function inboxShow(Commitment $commitment)
