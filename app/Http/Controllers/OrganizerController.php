@@ -605,6 +605,8 @@ class OrganizerController extends Controller
                 'nominal' => $i->nominal,
                 'bukti_lama' => $i->bukti_berkas,
                 'id' => $i->id,
+                'admin_status' => $i->status_admin,
+                'admin_catatan' => $i->catatan_admin,
                 'reviews' => $i->reviews->map(fn ($r) => [
                     'sponsor_nama' => $r->sponsor?->nama_perusahaan ?? 'Sponsor',
                     'status' => $r->status,
@@ -762,11 +764,16 @@ class OrganizerController extends Controller
                 }
 
                 if ($existingItem) {
-                    $existingItem->update([
+                    $existingItem->fill([
                         'uraian' => $row['uraian'],
                         'nominal' => $row['nominal'],
                         'bukti_berkas' => $path,
                     ]);
+                    // SCRUM-76: pos yang diubah harus diperiksa ulang oleh Admin
+                    if ($existingItem->isDirty(['uraian', 'nominal', 'bukti_berkas'])) {
+                        $existingItem->resetAdminVerification();
+                    }
+                    $existingItem->save();
                     $keptIds[] = $existingItem->id;
                 } else {
                     $created = $report->items()->create([

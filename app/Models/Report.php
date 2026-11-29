@@ -45,7 +45,10 @@ class Report extends Model
         $sponsorIds = $this->event->acceptedSponsorIds();
         $reviews = $this->reviews()->get();
 
-        if ($reviews->contains('status', 'Perlu Revisi')) {
+        $adminFlagged = $this->jenis === 'keuangan'
+            && $this->items()->whereIn('status_admin', ['Kurang Bukti', 'Perlu Revisi'])->exists();
+
+        if ($adminFlagged || $reviews->contains('status', 'Perlu Revisi')) {
             $status = 'Perlu Revisi';
         } elseif ($sponsorIds->isNotEmpty() && $sponsorIds->every(fn ($id) => $reviews->where('sponsor_id', $id)->where('status', 'Diterima')->isNotEmpty())) {
             $status = 'Diterima';

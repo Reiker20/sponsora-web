@@ -9,7 +9,10 @@ use App\Models\Notifikasi;
 use App\Models\User;
 use App\Models\BankAccount;
 use App\Models\Payment;
+use App\Models\Report;
+use App\Models\ReportItem;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class AdminController extends Controller
@@ -266,11 +269,12 @@ class AdminController extends Controller
         $event->load([
             'category',
             'organizer.user',
-            'commitments' => fn ($q) => $q->where('status', 'Diterima')->where('nominal', '>', 0)->with('sponsor.user'),
+            'commitments' => fn ($q) => $q->where('status', 'Diterima')->where('nominal', '>', 0)
+                ->with(['sponsor.user', 'payments']),
         ]);
 
         $keuangan = $event->report('keuangan')
-            ?->load(['items.reviews.sponsor', 'reviews.sponsor']);
+            ?->load(['items.reviews.sponsor', 'items.pemeriksa', 'reviews.sponsor']);
 
         $hasil = $event->report('hasil_program')
             ?->load('reviews.sponsor');
@@ -278,12 +282,173 @@ class AdminController extends Controller
         $batasLaporan = $event->batas_laporan;
         $isTerlambat = $batasLaporan && $batasLaporan->isPast() && (! $keuangan?->isSent() || ! $hasil?->isSent());
 
-        return view('admin.pelaporan_show', compact(
-            'event',
-            'keuangan',
-            'hasil',
-            'isTerlambat'
+        // SCRUM-76: rekonsiliasi dana & pemeriksaan nota (multi-sponsor)
+        $audit = $this->auditKeuangan($event, $keuangan);
+
+        return view('admin.pelaporan_show', array_merge(
+            compact('event', 'keuangan', 'hasil', 'isTerlambat'),
+            $audit
         ));
+    }
+
+    /**
+     * SCRUM-76: ringkasan audit dana — porsi tiap Sponsor, dana yang sudah terkonfirmasi,
+     * status pemeriksaan nota per pos, serta peringatan yang perlu ditindaklanjuti Admin.
+     */
+    private function auditKeuangan(Event $event, ?Report $keuangan): array
+    {
+        $commitments = $event->commitments;
+        $items = $keuangan?->items ?? collect();
+
+        $sponsorIds = $commitments->pluck('sponsor_id')->unique()->values();
+        $jumlahSponsor = $sponsorIds->count();
+        $totalKomitmen = (int) $commitments->sum('nominal');
+        $totalPengeluaran = $keuangan ? $keuangan->totalPengeluaran() : 0;
+
+        // Dana terkonfirmasi: bukti transfer yang diverifikasi Admin (SCRUM-74),
+        // atau donasi langsung yang sudah divalidasi Organizer.
+        $terkonfirmasi = fn ($c) => ($v = (int) $c->payments->where('status', 'Terverifikasi')->sum('nominal_transfer')) > 0
+            ? $v
+            : ($c->status_pembayaran === 'Terverifikasi' ? (int) $c->nominal : 0);
+
+        $sponsorRows = $commitments->groupBy('sponsor_id')->map(function ($group) use (
+            $items, $totalKomitmen, $totalPengeluaran, $terkonfirmasi
+        ) {
+            $sponsor = $group->first()->sponsor;
+            $nominal = (int) $group->sum('nominal');
+            $porsi = $totalKomitmen > 0 ? $nominal / $totalKomitmen : 0;
+
+            $reviewPerItem = $items->map(fn ($i) => $i->reviews->firstWhere('sponsor_id', $sponsor->id));
+
+            return (object) [
+                'sponsor' => $sponsor,
+                'bentuk' => $group->pluck('bentuk_dukungan')->unique()->implode(', '),
+                'nominal' => $nominal,
+                'porsi' => round($porsi * 100, 1),
+                'alokasi' => (int) round($totalPengeluaran * $porsi),
+                'terkonfirmasi' => (int) $group->sum($terkonfirmasi),
+                'item_total' => $items->count(),
+                'item_valid' => $reviewPerItem->filter(fn ($r) => $r?->status === 'Valid')->count(),
+                'item_masalah' => $reviewPerItem->filter(fn ($r) => $r && $r->status !== 'Valid')->count(),
+                'item_belum' => $reviewPerItem->filter(fn ($r) => $r === null)->count(),
+            ];
+        })->values();
+
+        $danaTerkonfirmasi = (int) $sponsorRows->sum('terkonfirmasi');
+
+        // Status per pos: selisih penilaian antar Sponsor & Sponsor yang belum menilai
+        $itemInfo = $items->mapWithKeys(function ($item) use ($jumlahSponsor) {
+            $statuses = $item->reviews->pluck('status')->unique();
+
+            return [$item->id => (object) [
+                'konflik' => $statuses->count() > 1,
+                'belum_dinilai' => max(0, $jumlahSponsor - $item->reviews->pluck('sponsor_id')->unique()->count()),
+                'tanpa_nota' => blank($item->bukti_berkas),
+            ]];
+        });
+
+        $diperiksa = $items->filter->isCheckedByAdmin();
+        $bermasalah = $items->filter->isFlaggedByAdmin();
+
+        $peringatan = collect();
+        if ($keuangan && $totalPengeluaran > $totalKomitmen) {
+            $peringatan->push('Total pengeluaran melebihi total dana komitmen Sponsor.');
+        }
+        if ($keuangan && $totalPengeluaran > $danaTerkonfirmasi) {
+            $peringatan->push('Total pengeluaran melebihi dana yang sudah terkonfirmasi masuk (bukti transfer diverifikasi). Periksa pembayaran Sponsor.');
+        }
+        if ($items->contains(fn ($i) => blank($i->bukti_berkas))) {
+            $peringatan->push($items->filter(fn ($i) => blank($i->bukti_berkas))->count().' pos pengeluaran tidak memiliki nota.');
+        }
+        if ($jumlahSponsor > 1 && $itemInfo->contains(fn ($x) => $x->konflik)) {
+            $peringatan->push('Ada pos yang dinilai berbeda oleh Sponsor (sebagian Valid, sebagian bermasalah).');
+        }
+
+        return [
+            'jumlahSponsor' => $jumlahSponsor,
+            'sponsorRows' => $sponsorRows,
+            'itemInfo' => $itemInfo,
+            'peringatan' => $peringatan,
+            'danaTerkonfirmasi' => $danaTerkonfirmasi,
+            'ringkasanAudit' => (object) [
+                'total' => $items->count(),
+                'diperiksa' => $diperiksa->count(),
+                'valid' => $items->where('status_admin', 'Valid')->count(),
+                'bermasalah' => $bermasalah->count(),
+                'belum' => $items->count() - $diperiksa->count(),
+                'nominal_valid' => (int) $items->where('status_admin', 'Valid')->sum('nominal'),
+                'nominal_bermasalah' => (int) $bermasalah->sum('nominal'),
+                'selesai' => $items->isNotEmpty() && $diperiksa->count() === $items->count(),
+            ],
+        ];
+    }
+
+    /** SCRUM-76: Admin memverifikasi nota & rincian satu pos pengeluaran. */
+    public function pelaporanVerifikasiItem(Request $request, Event $event, ReportItem $item)
+    {
+        abort_unless(in_array($event->status, ['Selesai', 'Dilaporkan'], true), 404);
+
+        $report = $item->report;
+        abort_unless($report && $report->event_id === $event->id && $report->jenis === 'keuangan', 404);
+        abort_if($report->status === 'Draft', 403, 'Laporan masih draft dan belum dikirim Organizer.');
+
+        $data = $request->validate([
+            'status_admin' => 'required|in:Valid,Kurang Bukti,Perlu Revisi',
+            'catatan_admin' => 'nullable|required_unless:status_admin,Valid|string|max:500',
+        ], [
+            'status_admin.required' => 'Pilih hasil pemeriksaan pos pengeluaran.',
+            'status_admin.in' => 'Hasil pemeriksaan tidak valid.',
+            'catatan_admin.required_unless' => 'Catatan wajib diisi jika nota/rincian tidak valid.',
+        ]);
+
+        if ($data['status_admin'] === 'Valid' && blank($item->bukti_berkas)) {
+            return back()->withErrors([
+                'status_admin' => "Pos \"{$item->uraian}\" tidak memiliki nota sehingga tidak dapat ditandai Valid.",
+            ]);
+        }
+
+        $valid = $data['status_admin'] === 'Valid';
+        $dikembalikan = false;
+
+        DB::transaction(function () use ($request, $item, $report, $data, $valid, &$dikembalikan) {
+            $item->update([
+                'status_admin' => $data['status_admin'],
+                'catatan_admin' => $valid ? null : $data['catatan_admin'],
+                'diperiksa_oleh' => $request->user()->id,
+                'tanggal_diperiksa' => now(),
+            ]);
+
+            if (! $valid && in_array($report->status, ['Dikirim', 'Diterima'], true)) {
+                // Laporan dikembalikan ke Organizer agar pos yang bermasalah diperbaiki.
+                $report->update(['status' => 'Perlu Revisi']);
+                $dikembalikan = true;
+            } elseif ($valid && $report->status === 'Perlu Revisi') {
+                // Tanda Admin terakhir dicabut: status kembali mengikuti tanggapan Sponsor.
+                $report->refreshStatusFromReviews();
+            }
+        });
+
+        if (! $valid) {
+            Notifikasi::kirim(
+                $event->organizer->user_id,
+                "Admin menandai pos \"{$item->uraian}\" pada laporan keuangan \"{$event->judul}\" ({$data['status_admin']}): {$data['catatan_admin']}",
+                route('organizer.laporan.show', $event)
+            );
+
+            if ($dikembalikan) {
+                $event->commitments()->where('status', 'Diterima')->where('nominal', '>', 0)
+                    ->with('sponsor')->get()->unique('sponsor_id')
+                    ->each(fn ($c) => Notifikasi::kirim(
+                        $c->sponsor->user_id,
+                        "Laporan keuangan \"{$event->judul}\" dikembalikan ke Organizer: Admin menemukan pos yang perlu diperbaiki.",
+                        route('sponsor.laporan.show', $event)
+                    ));
+            }
+        }
+
+        return back()->with('success', $valid
+            ? "Pos \"{$item->uraian}\" ditandai Valid."
+            : "Pos \"{$item->uraian}\" ditandai {$data['status_admin']}; Organizer diberi tahu.");
     }
 
     // ---------- Rekening tujuan transfer (SCRUM-81) ----------
