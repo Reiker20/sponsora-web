@@ -82,7 +82,7 @@
           @elseif(! $u->isVerified())
             <div class="rounded-xl bg-amber-50 p-4 text-center text-sm text-amber-700">Akun Anda berstatus <b>{{ $u->status_verifikasi }}</b>. Donasi dapat dilakukan setelah Admin menyetujui akun.</div>
           @else
-            <div x-data="{open: {{ ($sukses || $errors->any()) ? 'true' : 'false' }}, step: {{ $sukses ? 3 : 1 }}, nominal: '{{ old('nominal', '') }}', bentuk: '{{ old('bentuk_dukungan', 'Dana Tunai') }}', setuju: false}">
+            <div x-data="{open: {{ ($sukses || $errors->any()) ? 'true' : 'false' }}, step: {{ $sukses ? 3 : 1 }}, nominal: '{{ old('nominal', '') }}', bentuk: '{{ old('bentuk_dukungan', 'Dana Tunai') }}', buktiNama: '', setuju: false}">
               @if($event->hasPaymentMethod())
                 <div class="mb-4 rounded-xl border border-brand/15 bg-brand-50/60 p-3 text-xs space-y-2">
                   <p class="font-bold text-brand">Tujuan Transfer Langsung Organizer</p>
@@ -142,11 +142,14 @@
                         @endif
                       </div>
 
-                      <div><label class="label">Nominal donasi yang ditransfer (Rp) *</label><input type="number" name="nominal" x-model="nominal" min="10000" step="1000" required class="input" placeholder="mis. 5000000"></div>
-                      <div><label class="label">Unggah bukti transfer (JPG/PNG/PDF, maks 5 MB) *</label><input type="file" name="bukti_pembayaran" accept=".jpg,.jpeg,.png,.pdf" required class="input !p-2 text-xs"></div>
+                      <div><label class="label">Nominal donasi yang ditransfer (Rp) *</label><input type="number" name="nominal" x-model="nominal" min="10000" step="1" required class="input" placeholder="mis. 5000000"></div>
+                      <div><label class="label">Unggah bukti transfer (JPG/PNG/PDF, maks 5 MB) *</label><input type="file" name="bukti_pembayaran" accept=".jpg,.jpeg,.png,.pdf" required @change="buktiNama = $event.target.files[0]?.name || ''" class="input !p-2 text-xs"></div>
                       <div><label class="label">Bentuk dukungan</label><select name="bentuk_dukungan" x-model="bentuk" class="input"><option>Dana Tunai</option><option>Barang</option><option>Jasa / Layanan</option><option>Lainnya</option></select></div>
                       <div><label class="label">Catatan untuk organizer (opsional)</label><textarea name="catatan" rows="2" maxlength="500" class="input" placeholder="mis. Transfer atas nama PT ... pukul 14:15">{{ old('catatan') }}</textarea></div>
-                      <div class="flex justify-end"><button type="button" class="btn btn-primary" :disabled="!nominal || nominal < 10000" @click="step=2">Lanjut →</button></div>
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] text-gray-500" x-show="!nominal || Number(nominal) < 10000 || !buktiNama">Isi nominal (min. Rp 10.000) &amp; unggah bukti transfer untuk lanjut.</span>
+                        <button type="button" class="btn btn-primary ml-auto" :disabled="!nominal || Number(nominal) < 10000 || !buktiNama" @click="step=2">Lanjut →</button>
+                      </div>
                     </div>
                     <div x-show="step===2" x-cloak class="space-y-4">
                       <div class="rounded-xl border border-gray-100 p-4 text-sm"><p class="text-xs text-gray-500">Ringkasan klaim donasi</p>
