@@ -75,6 +75,7 @@ Route::middleware(['auth', 'role:sponsor'])->prefix('sponsor')->name('sponsor.')
 
     Route::get('/laporan', [SponsorController::class, 'laporanIndex'])->name('laporan.index');
     Route::get('/laporan/{event}', [SponsorController::class, 'laporanShow'])->name('laporan.show');
+    Route::get('/laporan/{event}/download', [SponsorController::class, 'laporanDownload'])->name('laporan.download');
     Route::post('/laporan/{report}/tanggapi', [SponsorController::class, 'tanggapi'])->name('laporan.tanggapi');
     // SCRUM-73: unggah bukti transfer
     Route::get('/komitmen/{commitment}/pembayaran', [SponsorController::class, 'pembayaran'])->name('pembayaran');

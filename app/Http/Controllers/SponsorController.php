@@ -10,6 +10,7 @@ use App\Models\BankAccount;
 use App\Models\Payment;
 use App\Models\ReportReview;
 use App\Models\ReportItemReview;
+use App\Support\CombinedReportPdf;
 use App\Support\SimpleInvoicePdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -207,20 +208,70 @@ class SponsorController extends Controller
 
     public function laporanShow(Event $event)
     {
-        abort_unless($event->commitments()->where('sponsor_id', $this->me()->id)->where('status', 'Diterima')->where('nominal', '>', 0)->exists(), 403);
-        $event->load(['organizer', 'commitments' => fn ($q) => $q->where('status', 'Diterima')->where('nominal', '>', 0)]);
-        $keuangan = $event->report('keuangan')?->load(['items.reviews' => fn ($q) => $q->where('sponsor_id', $this->me()->id)]);
-        $hasil = $event->report('hasil_program');
-        $reviews = ReportReview::where('sponsor_id', $this->me()->id)
-            ->whereIn('report_id', array_filter([$keuangan?->id, $hasil?->id]))->get()->keyBy('report_id');
+        $context = $this->loadEventReportsForSponsor($event);
 
-        return view('sponsor.laporan_show', [
+        return view('sponsor.laporan_show', $context);
+    }
+
+    public function laporanDownload(Event $event)
+    {
+        $context = $this->loadEventReportsForSponsor($event);
+
+        abort_unless($context['keuangan'] || $context['hasil'], 404, 'Belum ada laporan yang tersedia untuk diunduh.');
+
+        $pdf = CombinedReportPdf::generate(
+            $context['event'],
+            $this->me(),
+            $context['myCommitment'],
+            $context['keuangan'],
+            $context['hasil'],
+            $context['reviews']
+        );
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . CombinedReportPdf::filename($event) . '"',
+        ]);
+    }
+
+    /**
+     * Memuat data event, laporan keuangan, laporan hasil program (hanya yang sudah dikirim),
+     * dan tanggapan sponsor setelah memverifikasi kepemilikan komitmen aktif.
+     *
+     * @return array<string, mixed>
+     */
+    private function loadEventReportsForSponsor(Event $event): array
+    {
+        $sponsorId = $this->me()->id;
+
+        abort_unless(
+            $event->commitments()->where('sponsor_id', $sponsorId)->where('status', 'Diterima')->where('nominal', '>', 0)->exists(),
+            403
+        );
+
+        $event->load([
+            'organizer.user',
+            'category',
+            'commitments' => fn ($q) => $q->where('status', 'Diterima')->where('nominal', '>', 0),
+        ]);
+
+        $keuangan = $event->report('keuangan')?->load([
+            'items.reviews' => fn ($q) => $q->where('sponsor_id', $sponsorId),
+            'items.pemeriksa',
+        ]);
+        $hasil = $event->report('hasil_program');
+        $reviews = ReportReview::where('sponsor_id', $sponsorId)
+            ->whereIn('report_id', array_filter([$keuangan?->id, $hasil?->id]))
+            ->get()
+            ->keyBy('report_id');
+
+        return [
             'event' => $event,
             'keuangan' => $keuangan?->isSent() ? $keuangan : null,
             'hasil' => $hasil?->isSent() ? $hasil : null,
             'reviews' => $reviews,
-            'myCommitment' => $event->commitments->firstWhere('sponsor_id', $this->me()->id),
-        ]);
+            'myCommitment' => $event->commitments->firstWhere('sponsor_id', $sponsorId),
+        ];
     }
 
     /** UC-24 Menanggapi laporan */
