@@ -48,7 +48,12 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        @if(($lapKeuangan && $lapKeuangan->isSent()) || ($lapHasil && $lapHasil->isSent()))
+          <a href="{{ route('sponsor.laporan.download', $e) }}" class="btn btn-outline btn-sm whitespace-nowrap">
+            Download PDF
+          </a>
+        @endif
         <a href="{{ route('sponsor.laporan.show', $e) }}" class="btn btn-primary btn-sm whitespace-nowrap">
           Tinjau &amp; Verifikasi Laporan →
         </a>

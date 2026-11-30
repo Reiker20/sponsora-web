@@ -66,6 +66,28 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
+        // 3b. Akun Demo Sponsor Kedua
+        $sponsorUser2 = User::updateOrCreate(
+            ['email' => 'sponsor2@sponsora.com'],
+            [
+                'name' => 'Budi Santoso (Head of CSR)',
+                'password' => Hash::make('Password123!'),
+                'role' => 'sponsor',
+                'status_verifikasi' => 'Disetujui',
+            ]
+        );
+
+        SponsorProfile::updateOrCreate(
+            ['user_id' => $sponsorUser2->id],
+            [
+                'nama_perusahaan' => 'PT Sinergi Hijau Indonesia',
+                'nib' => '9876543210123',
+                'fokus_csr' => 'Lingkungan, Sosial, Kesehatan',
+                'kontak' => '081345678901',
+                'alamat' => 'Gedung Sinergi Lt. 8, Jl. HR Rasuna Said Kav. 5, Jakarta',
+            ]
+        );
+
         // 4. Data Kegiatan / Event
         $catLingkungan = Category::where('nama_kategori', 'Lingkungan')->first();
         $catPendidikan = Category::where('nama_kategori', 'Pendidikan')->first();

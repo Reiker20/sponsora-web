@@ -5,7 +5,17 @@
 @section('sub', 'Verifikasi realisasi keuangan dan capaian program dari penyelenggara kegiatan.')
 
 @section('actions')
-  <a href="{{ route('sponsor.laporan.index') }}" class="btn btn-outline btn-sm">← Kembali ke Daftar Laporan</a>
+  <div class="flex flex-wrap items-center gap-2">
+    <a href="{{ route('sponsor.laporan.index') }}" class="btn btn-outline btn-sm">← Kembali ke Daftar Laporan</a>
+    @if($keuangan || $hasil)
+      <a href="{{ route('sponsor.laporan.download', $event) }}" class="btn btn-primary btn-sm">
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+        Download Laporan (PDF)
+      </a>
+    @endif
+  </div>
 @endsection
 
 @section('content')
