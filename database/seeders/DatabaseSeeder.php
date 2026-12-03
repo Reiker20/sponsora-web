@@ -2,25 +2,31 @@
 
 namespace Database\Seeders;
 
+use App\Models\BankAccount;
 use App\Models\Category;
 use App\Models\Commitment;
 use App\Models\Event;
 use App\Models\OrganizerProfile;
+use App\Models\Payment;
 use App\Models\SponsorProfile;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Admin & Kategori
+        // 1. Admin, Kategori & Rekening Resmi Platform
         $this->call([
             AdminSeeder::class,
             CategorySeeder::class,
             BankAccountSeeder::class,
         ]);
+
+        $adminUser = User::where('role', 'admin')->first();
+        $platformBank = BankAccount::active()->first();
 
         // 2. Akun Demo Organizer
         $organizerUser = User::updateOrCreate(
@@ -77,7 +83,7 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        SponsorProfile::updateOrCreate(
+        $sponsorProfile2 = SponsorProfile::updateOrCreate(
             ['user_id' => $sponsorUser2->id],
             [
                 'nama_perusahaan' => 'PT Sinergi Hijau Indonesia',
@@ -127,7 +133,7 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        $event3 = Event::updateOrCreate(
+        Event::updateOrCreate(
             ['judul' => 'Sehat Bersama, Tumbuh Bersama', 'organizer_id' => $organizerProfile->id],
             [
                 'category_id' => $catKesehatan->id,
@@ -144,26 +150,80 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // 5. Komitmen Dukungan Sponsor
-        Commitment::updateOrCreate(
+        // Sediakan dummy bukti transfer demo agar tautan "Lihat bukti transfer" valid di browser
+        $demoProof1 = 'payments/bukti/demo-pesisir-bersih.pdf';
+        $demoProof2 = 'payments/bukti/demo-kelas-mimpi.pdf';
+        if (! Storage::disk('local')->exists($demoProof1)) {
+            Storage::disk('local')->put($demoProof1, "%PDF-1.4\n% Demo Bukti Transfer Escrow Sponsora\n");
+        }
+        if (! Storage::disk('local')->exists($demoProof2)) {
+            Storage::disk('local')->put($demoProof2, "%PDF-1.4\n% Demo Bukti Transfer Escrow Menunggu Verifikasi\n");
+        }
+
+        // 5a. Komitmen terkonfirmasi Admin + Invoice terbit + Menunggu Penyaluran ke Organizer
+        $c1 = Commitment::updateOrCreate(
             ['event_id' => $event1->id, 'sponsor_id' => $sponsorProfile->id],
             [
                 'nominal' => 20000000,
-                'bentuk_dukungan' => 'Dukungan dana tunai untuk penyediaan peralatan kebersihan dan 1.000 bibit mangrove.',
+                'nominal_klaim' => 20000000,
+                'nominal_tervalidasi' => 20000000,
+                'bentuk_dukungan' => 'Dana Tunai',
                 'catatan' => 'Mohon sertakan logo CSR perusahaan pada rompi relawan.',
                 'status' => 'Diterima',
+                'status_pembayaran' => 'Terverifikasi',
+                'bukti_pembayaran' => $demoProof1,
+                'tanggal_bukti' => now()->subDays(3),
+                'nomor_invoice' => 'INV-SPO-' . now()->format('Ymd') . '-0001',
+                'tanggal_validasi' => now()->subDays(2),
+                'validated_by' => $adminUser?->id,
+                'catatan_admin' => 'Mutasi rekening escrow Sponsora telah sesuai.',
+                'status_penyaluran' => 'Menunggu Penyaluran',
                 'tanggal_pengajuan' => now()->subDays(3),
             ]
         );
 
-        Commitment::updateOrCreate(
-            ['event_id' => $event2->id, 'sponsor_id' => $sponsorProfile->id],
+        Payment::updateOrCreate(
+            ['commitment_id' => $c1->id, 'bukti_transfer' => $demoProof1],
+            [
+                'bank_account_id' => $platformBank?->id,
+                'rekening_tujuan' => $platformBank?->label() ?? 'BCA 1234567890 a.n. Sponsora Platform',
+                'nama_pengirim' => $sponsorProfile->nama_perusahaan,
+                'nominal_transfer' => 20000000,
+                'nominal_tervalidasi' => 20000000,
+                'tanggal_transfer' => now()->subDays(3)->toDateString(),
+                'status' => 'Terverifikasi',
+                'catatan_admin' => 'Mutasi rekening escrow Sponsora telah sesuai.',
+                'verified_by' => $adminUser?->id,
+                'tanggal_verifikasi' => now()->subDays(2),
+            ]
+        );
+
+        // 5b. Komitmen menunggu verifikasi Admin (siap diuji konfirmasi & invoice-nya)
+        $c2 = Commitment::updateOrCreate(
+            ['event_id' => $event2->id, 'sponsor_id' => $sponsorProfile2->id],
             [
                 'nominal' => 10000000,
-                'bentuk_dukungan' => 'Pengadaan 10 unit rak buku dan 500 paket buku ensiklopedia anak.',
-                'catatan' => 'Tertarik untuk berkolaborasi dengan program literasi kami.',
+                'nominal_klaim' => 10000000,
+                'bentuk_dukungan' => 'Dana Tunai',
+                'catatan' => 'Transfer ke rekening resmi Sponsora untuk literasi anak desa.',
                 'status' => 'Menunggu Tanggapan',
+                'status_pembayaran' => 'Menunggu Verifikasi',
+                'status_penyaluran' => 'Belum Siap',
+                'bukti_pembayaran' => $demoProof2,
+                'tanggal_bukti' => now()->subDay(),
                 'tanggal_pengajuan' => now()->subDay(),
+            ]
+        );
+
+        Payment::updateOrCreate(
+            ['commitment_id' => $c2->id, 'bukti_transfer' => $demoProof2],
+            [
+                'bank_account_id' => $platformBank?->id,
+                'rekening_tujuan' => $platformBank?->label() ?? 'BCA 1234567890 a.n. Sponsora Platform',
+                'nama_pengirim' => $sponsorProfile2->nama_perusahaan,
+                'nominal_transfer' => 10000000,
+                'tanggal_transfer' => now()->subDay()->toDateString(),
+                'status' => 'Menunggu Verifikasi',
             ]
         );
     }

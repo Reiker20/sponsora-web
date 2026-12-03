@@ -15,7 +15,7 @@
       <div><dt class="text-xs text-gray-500">Target dana</dt><dd class="font-medium">@rp($event->target_dana)</dd></div></dl>
     <h3 class="mt-5 font-semibold">Deskripsi</h3><p class="mt-1 whitespace-pre-line text-sm text-gray-600">{{ $event->deskripsi }}</p>
     <h3 class="mt-5 font-semibold">Benefit sponsor</h3><p class="mt-1 whitespace-pre-line text-sm text-gray-600">{{ $event->benefit_sponsor }}</p>
-    <h3 class="mt-5 font-semibold">Metode Penerimaan Donasi Organizer</h3>
+    <h3 class="mt-5 font-semibold">Rekening / QRIS Tujuan Penyaluran Dana Organizer (Privat Admin)</h3>
     <div class="mt-2 grid gap-3 sm:grid-cols-2">
       <div class="rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm">
         <p class="text-xs text-gray-500">Rekening Bank</p>

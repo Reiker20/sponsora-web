@@ -351,7 +351,13 @@
                   Simpan Draft
                 </button>
                 <button type="submit" name="aksi" value="kirim" class="btn btn-primary btn-sm"
-                        onclick="return confirm('Kirim laporan keuangan ke seluruh Sponsor pendana? Data akan dikunci untuk peninjauan.')">
+                        data-confirm-kicker="Laporan Keuangan"
+                        data-confirm-title="Kirim Laporan Keuangan ke Sponsor?"
+                        data-confirm="Laporan keuangan beserta seluruh bukti nota akan dikirim ke Sponsor pendana dan dikunci selama masa peninjauan."
+                        data-confirm-sponsor-label="Kegiatan"
+                        data-confirm-sponsor="{{ $event->judul }}"
+                        data-confirm-btn="Ya, Kirim Laporan"
+                        data-confirm-variant="primary">
                   Kirim ke Sponsor →
                 </button>
               </div>
@@ -514,7 +520,13 @@
         <div class="pt-4 border-t border-gray-100 flex justify-end gap-2">
           <button type="submit" name="aksi" value="draft" class="btn btn-outline btn-sm">Simpan Draft</button>
           <button type="submit" name="aksi" value="kirim" class="btn btn-primary btn-sm"
-                  onclick="return confirm('Kirim laporan hasil program ke Sponsor?')">
+                  data-confirm-kicker="Laporan Hasil Program"
+                  data-confirm-title="Kirim Laporan Hasil Program?"
+                  data-confirm="Laporan capaian hasil dan dokumentasi kegiatan akan dikirimkan ke seluruh Sponsor pendana untuk ditinjau."
+                  data-confirm-sponsor-label="Kegiatan"
+                  data-confirm-sponsor="{{ $event->judul }}"
+                  data-confirm-btn="Ya, Kirim Laporan"
+                  data-confirm-variant="primary">
             Kirim ke Sponsor →
           </button>
         </div>

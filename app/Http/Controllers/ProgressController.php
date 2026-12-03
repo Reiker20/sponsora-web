@@ -73,6 +73,7 @@ class ProgressController extends Controller
                     'bukti' => filled($c->bukti_pembayaran),
                     'validasi' => $c->status_pembayaran === 'Terverifikasi',
                     'invoice' => $c->hasInvoice(),
+                    'penyaluran' => $c->isDisbursed(),
                 ],
                 'keuangan' => $this->tanggapan($keuangan, $c, $validated),
                 'hasil' => $this->tanggapan($hasil, $c, $validated),
@@ -109,7 +110,8 @@ class ProgressController extends Controller
 
         $milestones = [
             ['Proposal terverifikasi dan tayang di katalog', $event->isPublic(), null],
-            ['Dana sponsor pertama tervalidasi', $totalMasuk > 0, $sah->pluck('tanggal_validasi')->filter()->min()],
+            ['Dana sponsor pertama terkonfirmasi Admin', $totalMasuk > 0, $sah->pluck('tanggal_validasi')->filter()->min()],
+            ['Dana disalurkan Admin ke Organizer', $sah->contains->isDisbursed(), $sah->pluck('tanggal_penyaluran')->filter()->min()],
             ['Target dana tercapai', $target > 0 && $totalMasuk >= $target, null],
             ['Event selesai dilaksanakan', $laporanTersedia, $event->tanggal_selesai],
             ['Laporan keuangan terkirim', (bool) $keuangan?->isSent(), $keuangan?->tanggal_kirim],

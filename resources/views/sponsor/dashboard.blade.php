@@ -78,25 +78,6 @@
 
         @include('sponsor._pembayaran', ['c' => $c])
 
-        {{-- Informasi dan akses pembayaran --}}
-        @if($c->status === 'Diterima')
-            <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
-                @if($c->latestPayment)
-                    <span class="text-xs text-gray-500">Pembayaran:</span>
-                    <x-badge :s="$c->latestPayment->status"/>
-                @else
-                    <span class="text-xs text-gray-500">
-                        Dana belum ditransfer.
-                    </span>
-                @endif
-
-                <a href="{{ route('sponsor.pembayaran', $c) }}"
-                   class="font-semibold text-brand hover:underline">
-                    Lihat detail pembayaran →
-                </a>
-            </div>
-        @endif
-
         {{-- scrum 78 --}}
         @if($c->event->isPublic() && ($c->status === 'Menunggu Tanggapan' || ($c->status === 'Diterima' && $c->nominal > 0)))
             <a class="mt-3 mr-4 inline-block text-sm font-semibold text-brand underline"

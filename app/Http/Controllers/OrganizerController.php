@@ -435,118 +435,35 @@ class OrganizerController extends Controller
 
     public function komitmen(Request $request)
     {
-        $commitments = Commitment::whereIn('event_id', $this->me()->events()->pluck('id'))
-            ->with(['sponsor', 'event'])
-            ->when($request->status, fn ($q, $s) => $q->where('status', $s))
-            ->latest()->get();
+        $eventIds = $this->me()->events()->pluck('id');
+        $all = Commitment::whereIn('event_id', $eventIds)
+            ->with(['sponsor', 'event', 'disburser'])
+            ->latest()
+            ->get();
 
-        return view('organizer.komitmen', compact('commitments'));
+        $commitments = $request->status
+            ? $all->where('status', $request->status)->values()
+            : $all;
+
+        $stats = [
+            'menunggu_admin' => (int) $all->where('status_pembayaran', 'Menunggu Verifikasi')->sum(fn ($c) => $c->nominal_klaim ?? $c->nominal),
+            'siap_disalurkan' => (int) $all->filter(fn ($c) => $c->needsDisbursement())->sum('nominal'),
+            'sudah_disalurkan' => (int) $all->filter(fn ($c) => $c->isDisbursed())->sum('nominal_disalurkan'),
+        ];
+
+        return view('organizer.komitmen', compact('commitments', 'stats'));
     }
 
-    // /** UC-06 Meninjau komitmen dana */
-    // public function keputusan(Request $request, Commitment $commitment)
-    // {
-    //     $this->own($commitment->event);
-    //     abort_unless($commitment->status === 'Menunggu Tanggapan', 403);
-
-    //     $data = $request->validate([
-    //         'keputusan' => 'required|in:Diterima,Ditolak,Negosiasi',
-    //         'catatan_organizer' => 'required_if:keputusan,Negosiasi|nullable|string|max:500',
-    //         'nominal_usulan' => 'nullable|integer|min:50000',
-    //     ]);
-
-    //     if ($data['keputusan'] === 'Diterima' && ! $commitment->event->acceptsCommitments()) {
-    //         return back()->with('error', 'Event tidak lagi menerima komitmen.');
-    //     }
-
-    //     $commitment->update([
-    //         'status' => $data['keputusan'],
-    //         'catatan_organizer' => $data['catatan_organizer'] ?? null,
-    //         'nominal_usulan' => $data['nominal_usulan'] ?? null,
-    //     ]);
-
-    //     Notifikasi::kirim($commitment->sponsor->user_id,
-    //         "Komitmen Anda pada \"{$commitment->event->judul}\": {$data['keputusan']}.", route('sponsor.dashboard'));
-
-    //     return back()->with('success', "Komitmen ditandai {$data['keputusan']}.");
-    // }
-
-    /** Menerima komitmen dana. Opsi Tolak dan Negosiasi sudah ditiadakan. */
+    /** Verifikasi pembayaran dan penerbitan invoice sepenuhnya dilakukan Admin Sponsora (Escrow). */
     public function terima(Commitment $commitment)
     {
-        $this->own($commitment->event);
-        abort_unless($commitment->status === 'Menunggu Tanggapan', 403);
-
-        if (! $commitment->event->acceptsCommitments()) {
-            return back()->with('error', 'Event tidak lagi menerima komitmen.');
-        }
-
-        $commitment->update([
-            'status' => 'Diterima',
-            'catatan_organizer' => null,
-            'nominal_usulan' => null,
-        ]);
-
-        Notifikasi::kirim(
-            $commitment->sponsor->user_id,
-            "Komitmen Anda pada \"{$commitment->event->judul}\" telah diterima.",
-            route('sponsor.dashboard')
-        );
-
-        return back()->with('success', 'Komitmen diterima.');
+        abort(403, 'Verifikasi pembayaran dan penerbitan invoice hanya dapat dilakukan oleh Admin Sponsora.');
     }
 
-    /** Memvalidasi bukti transfer dan menetapkan nominal aktual yang masuk ke Invoice */
+    /** Validasi donasi oleh Organizer dinonaktifkan; seluruh verifikasi dana melalui Admin Sponsora. */
     public function validasiDonasi(Request $request, Commitment $commitment)
     {
-        $this->own($commitment->event);
-        abort_unless(filled($commitment->bukti_pembayaran), 403, 'Bukti transfer belum diunggah.');
-        abort_if($commitment->status_pembayaran === 'Terverifikasi', 403, 'Donasi ini sudah divalidasi.');
-
-        $data = $request->validate([
-            'nominal_tervalidasi' => 'required|integer|min:0|max:100000000000',
-            'catatan_organizer' => 'nullable|string|max:500',
-        ]);
-
-        $validated = DB::transaction(function () use ($commitment, $data) {
-            $c = Commitment::whereKey($commitment->id)->lockForUpdate()->firstOrFail();
-            abort_unless(filled($c->bukti_pembayaran), 403, 'Bukti transfer belum diunggah.');
-            abort_if($c->status_pembayaran === 'Terverifikasi', 403, 'Donasi ini sudah divalidasi.');
-
-            $klaim = $c->nominal_klaim ?? $c->nominal;
-            $valid = (int) $data['nominal_tervalidasi'];
-            $invoiceNo = 'INV-SPO-' . now()->format('Ymd') . '-' . str_pad((string) $c->id, 4, '0', STR_PAD_LEFT);
-
-            $c->update([
-                'nominal_klaim' => $klaim,
-                'nominal_tervalidasi' => $valid,
-                'nominal' => $valid,
-                'status' => 'Diterima',
-                'status_pembayaran' => 'Terverifikasi',
-                'catatan_organizer' => $data['catatan_organizer'] ?? null,
-                'nominal_usulan' => null,
-                'nomor_invoice' => $invoiceNo,
-                'tanggal_validasi' => now(),
-            ]);
-
-            return [$c, $klaim, $valid, $invoiceNo];
-        });
-
-        [$c, $klaim, $valid, $invoiceNo] = $validated;
-        $validFormatted = 'Rp ' . number_format($valid, 0, ',', '.');
-        $pesan = "Invoice {$invoiceNo}: Donasi Anda untuk \"{$commitment->event->judul}\" telah divalidasi sebesar {$validFormatted}.";
-        if ($klaim !== $valid) {
-            $klaimFormatted = 'Rp ' . number_format($klaim, 0, ',', '.');
-            $pesan .= " (Disesuaikan dari klaim awal {$klaimFormatted}).";
-        }
-
-        Notifikasi::kirim(
-            $commitment->sponsor->user_id,
-            $pesan,
-            route('sponsor.inbox.show', $c)
-        );
-
-        return back()->with('success', "Donasi divalidasi sebesar {$validFormatted}. Invoice {$invoiceNo} terkirim ke Inbox Sponsor.");
+        abort(403, 'Verifikasi pembayaran dan penerbitan invoice hanya dapat dilakukan oleh Admin Sponsora.');
     }
 
     public function riwayat()

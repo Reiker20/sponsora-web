@@ -101,7 +101,7 @@ class SponsorController extends Controller
         return back()->with('success', 'Profil perusahaan diperbarui.');
     }
 
-    /** UC-13 Mengajukan komitmen dana */
+    /** UC-13 Checkout donasi langsung ke Rekening / QRIS Escrow Admin Sponsora */
     public function storeCommitment(Request $request, Event $event)
     {
         $user = $request->user();
@@ -111,52 +111,83 @@ class SponsorController extends Controller
         }
 
         $aktif = $event->commitments()->where('sponsor_id', $this->me()->id)
-            // ->whereIn('status', ['Menunggu Tanggapan', 'Negosiasi', 'Diterima'])->exists();
             ->whereIn('status', ['Menunggu Tanggapan', 'Diterima'])->exists();
         if ($aktif) {
             return back()->withErrors(['nominal' => 'Anda sudah memiliki komitmen aktif pada event ini.']);
         }
 
         $data = $request->validate([
+            'bank_account_id' => 'required|exists:bank_accounts,id',
+            'nama_pengirim' => 'nullable|string|max:100',
+            'tanggal_transfer' => 'nullable|date|before_or_equal:today',
             'nominal' => 'required|integer|min:10000|max:100000000000',
             'bentuk_dukungan' => 'nullable|string|max:60',
             'catatan' => 'nullable|string|max:500',
             'bukti_pembayaran' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
         ], [
+            'bank_account_id.required' => 'Pilih rekening / QRIS resmi Sponsora tujuan transfer.',
+            'bank_account_id.exists' => 'Rekening tujuan tidak ditemukan.',
+            'tanggal_transfer.before_or_equal' => 'Tanggal transfer tidak boleh di masa depan.',
             'bukti_pembayaran.required' => 'Bukti transfer wajib diunggah saat memberikan donasi.',
             'bukti_pembayaran.mimes' => 'Bukti transfer harus berformat PDF, JPG, atau PNG.',
             'bukti_pembayaran.max' => 'Ukuran bukti transfer maksimal 5 MB.',
         ]);
 
-        $path = $request->file('bukti_pembayaran')->store('pembayaran', 'local');
+        $rekening = BankAccount::active()->find($data['bank_account_id']);
+        if (! $rekening) {
+            return back()->withErrors(['bank_account_id' => 'Rekening tujuan yang dipilih sudah tidak aktif.'])->withInput();
+        }
 
-        $event->commitments()->create([
-            'sponsor_id' => $this->me()->id,
-            'nominal' => $data['nominal'],
-            'nominal_klaim' => $data['nominal'],
-            'bentuk_dukungan' => $data['bentuk_dukungan'] ?? 'Dana Tunai',
-            'catatan' => $data['catatan'] ?? null,
-            'status' => 'Menunggu Tanggapan',
-            'status_pembayaran' => 'Menunggu Verifikasi',
-            'bukti_pembayaran' => $path,
-            'tanggal_bukti' => now(),
-        ]);
+        $path = $request->file('bukti_pembayaran')->store('payments/bukti', 'local');
+        $sponsor = $this->me();
 
-        Notifikasi::kirim($event->organizer->user_id,
-            $this->me()->nama_perusahaan." mengirimkan bukti donasi untuk \"{$event->judul}\". Menunggu validasi nominal.", route('organizer.komitmen'));
+        DB::transaction(function () use ($event, $sponsor, $rekening, $data, $path) {
+            $commitment = $event->commitments()->create([
+                'sponsor_id' => $sponsor->id,
+                'nominal' => $data['nominal'],
+                'nominal_klaim' => $data['nominal'],
+                'bentuk_dukungan' => $data['bentuk_dukungan'] ?? 'Dana Tunai',
+                'catatan' => $data['catatan'] ?? null,
+                'status' => 'Menunggu Tanggapan',
+                'status_pembayaran' => 'Menunggu Verifikasi',
+                'status_penyaluran' => 'Belum Siap',
+                'bukti_pembayaran' => $path,
+                'tanggal_bukti' => now(),
+            ]);
+
+            Payment::create([
+                'commitment_id' => $commitment->id,
+                'bank_account_id' => $rekening->id,
+                'rekening_tujuan' => $rekening->label(),
+                'nama_pengirim' => filled($data['nama_pengirim'] ?? null) ? $data['nama_pengirim'] : $sponsor->nama_perusahaan,
+                'nominal_transfer' => $data['nominal'],
+                'tanggal_transfer' => $data['tanggal_transfer'] ?? now()->toDateString(),
+                'bukti_transfer' => $path,
+                'status' => 'Menunggu Verifikasi',
+            ]);
+        });
+
+        Notifikasi::kirimAdmin(
+            $sponsor->nama_perusahaan." mengirim bukti transfer escrow untuk \"{$event->judul}\". Menunggu verifikasi Admin.",
+            route('admin.pembayaran')
+        );
 
         return back()->with('komitmen_sukses', $data['nominal']);
     }
 
-    /** Scrum 73: Sponsor mengunggah bukti pembayaran atas komitmen yang sudah diterima Organizer */
+    /** Sponsor mengunggah/mengganti bukti pembayaran ke rekening Admin Sponsora */
     public function unggahBukti(Request $request, Commitment $commitment)
     {
-        abort_unless($commitment->sponsor_id === $this->me()->id, 403);
-        abort_unless($commitment->status === 'Diterima', 403, 'Bukti pembayaran hanya dapat diunggah untuk komitmen yang sudah diterima Organizer.');
-        abort_if($commitment->status_pembayaran === 'Terverifikasi', 403, 'Pembayaran ini sudah diverifikasi dan tidak dapat diubah.');
+        $this->ownCommitment($commitment);
+        abort_if($commitment->status_pembayaran === 'Terverifikasi' || $commitment->hasInvoice(), 403, 'Pembayaran ini sudah diverifikasi Admin dan tidak dapat diubah.');
+
+        if (! $commitment->canUploadProof()) {
+            return back()->with('error', 'Bukti transfer Anda sedang dalam antrean verifikasi Admin.');
+        }
 
         $data = $request->validate([
             'bukti' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
+            'bank_account_id' => 'nullable|exists:bank_accounts,id',
             'catatan_pembayaran' => 'nullable|string|max:300',
         ], [
             'bukti.required' => 'Pilih berkas bukti pembayaran terlebih dahulu.',
@@ -164,24 +195,39 @@ class SponsorController extends Controller
             'bukti.max' => 'Ukuran bukti maksimal 5 MB.',
         ]);
 
-        if ($commitment->bukti_pembayaran) {
-            Storage::delete($commitment->bukti_pembayaran);
-        }
+        $rekening = ! empty($data['bank_account_id'])
+            ? BankAccount::active()->find($data['bank_account_id'])
+            : BankAccount::active()->orderBy('nama_bank')->first();
 
-        $commitment->update([
-            'bukti_pembayaran' => $request->file('bukti')->store('pembayaran'),
-            'catatan_pembayaran' => $data['catatan_pembayaran'] ?? null,
-            'status_pembayaran' => 'Menunggu Verifikasi',
-            'tanggal_bukti' => now(),
-        ]);
+        $path = $request->file('bukti')->store('payments/bukti', 'local');
+        $sponsor = $this->me();
 
-        Notifikasi::kirim(
-            $commitment->event->organizer->user_id,
-            $this->me()->nama_perusahaan." mengunggah bukti pembayaran untuk \"{$commitment->event->judul}\".",
-            route('organizer.komitmen')
+        DB::transaction(function () use ($commitment, $rekening, $data, $path, $sponsor) {
+            $commitment->update([
+                'bukti_pembayaran' => $path,
+                'catatan_pembayaran' => $data['catatan_pembayaran'] ?? null,
+                'status_pembayaran' => 'Menunggu Verifikasi',
+                'tanggal_bukti' => now(),
+            ]);
+
+            Payment::create([
+                'commitment_id' => $commitment->id,
+                'bank_account_id' => $rekening?->id,
+                'rekening_tujuan' => $rekening?->label() ?? 'Rekening Resmi Platform Sponsora',
+                'nama_pengirim' => $sponsor->nama_perusahaan,
+                'nominal_transfer' => (int) ($commitment->nominal_klaim ?? $commitment->nominal),
+                'tanggal_transfer' => now()->toDateString(),
+                'bukti_transfer' => $path,
+                'status' => 'Menunggu Verifikasi',
+            ]);
+        });
+
+        Notifikasi::kirimAdmin(
+            $sponsor->nama_perusahaan." mengunggah bukti transfer untuk \"{$commitment->event->judul}\". Menunggu verifikasi Admin.",
+            route('admin.pembayaran')
         );
 
-        return back()->with('success', 'Bukti pembayaran terkirim. Menunggu verifikasi Organizer.');
+        return back()->with('success', 'Bukti pembayaran terkirim. Menunggu verifikasi Admin Sponsora.');
     }
 
     /** Sponsor mengajukan ulang setelah Organizer memilih Negosiasi */
@@ -351,10 +397,8 @@ class SponsorController extends Controller
     public function kirimBukti(Request $request, Commitment $commitment)
     {
         $this->ownCommitment($commitment);
+        abort_if($commitment->status_pembayaran === 'Terverifikasi' || $commitment->hasInvoice(), 403, 'Pembayaran untuk komitmen ini sudah diverifikasi Admin.');
 
-        if ($commitment->status !== 'Diterima') {
-            return back()->with('error', 'Bukti transfer hanya dapat diunggah setelah komitmen diterima Organizer.');
-        }
         if (! $commitment->canUploadProof()) {
             return back()->with('error', 'Pembayaran untuk komitmen ini sudah diunggah dan sedang/telah diverifikasi Admin.');
         }
@@ -362,13 +406,13 @@ class SponsorController extends Controller
         $data = $request->validate([
             'bank_account_id' => 'required|exists:bank_accounts,id',
             'nama_pengirim' => 'required|string|max:100',
-            'nominal_transfer' => 'required|integer|min:1',
+            'nominal_transfer' => 'required|integer|min:1|max:100000000000',
             'tanggal_transfer' => 'required|date|before_or_equal:today',
-            'bukti_transfer' => 'required|file|mimes:jpg,jpeg,png,pdf|max:2048',
+            'bukti_transfer' => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120',
         ], [
             'bukti_transfer.required' => 'Bukti transfer wajib diunggah.',
             'bukti_transfer.mimes' => 'Bukti transfer harus berformat JPG, PNG, atau PDF.',
-            'bukti_transfer.max' => 'Ukuran bukti transfer maksimal 2 MB.',
+            'bukti_transfer.max' => 'Ukuran bukti transfer maksimal 5 MB.',
             'tanggal_transfer.before_or_equal' => 'Tanggal transfer tidak boleh di masa depan.',
         ]);
 
@@ -379,24 +423,34 @@ class SponsorController extends Controller
 
         $path = $request->file('bukti_transfer')->store('payments/bukti', 'local');
 
-        Payment::create([
-            'commitment_id' => $commitment->id,
-            'bank_account_id' => $rekening->id,
-            'rekening_tujuan' => $rekening->label(),
-            'nama_pengirim' => $data['nama_pengirim'],
-            'nominal_transfer' => $data['nominal_transfer'],
-            'tanggal_transfer' => $data['tanggal_transfer'],
-            'bukti_transfer' => $path,
-            'status' => 'Menunggu Verifikasi',
-        ]);
+        DB::transaction(function () use ($commitment, $rekening, $data, $path) {
+            Payment::create([
+                'commitment_id' => $commitment->id,
+                'bank_account_id' => $rekening->id,
+                'rekening_tujuan' => $rekening->label(),
+                'nama_pengirim' => $data['nama_pengirim'],
+                'nominal_transfer' => $data['nominal_transfer'],
+                'tanggal_transfer' => $data['tanggal_transfer'],
+                'bukti_transfer' => $path,
+                'status' => 'Menunggu Verifikasi',
+            ]);
+
+            $commitment->update([
+                'nominal' => $data['nominal_transfer'],
+                'nominal_klaim' => $data['nominal_transfer'],
+                'bukti_pembayaran' => $path,
+                'status_pembayaran' => 'Menunggu Verifikasi',
+                'tanggal_bukti' => now(),
+            ]);
+        });
 
         Notifikasi::kirimAdmin(
-            $this->me()->nama_perusahaan.' mengunggah bukti transfer untuk "'.$commitment->event->judul.'". Menunggu verifikasi.',
-            route('admin.dashboard')
+            $this->me()->nama_perusahaan.' mengunggah bukti transfer untuk "'.$commitment->event->judul.'". Menunggu verifikasi Admin.',
+            route('admin.pembayaran')
         );
 
         return redirect()->route('sponsor.pembayaran', $commitment)
-            ->with('success', 'Bukti transfer terkirim. Admin akan memverifikasi dana Anda.');
+            ->with('success', 'Bukti transfer terkirim. Admin akan memverifikasi dana dan menerbitkan Invoice Anda.');
     }
 
     // ---------- Inbox & Invoice Donasi Sponsor ----------
@@ -412,7 +466,7 @@ class SponsorController extends Controller
         ];
 
         $invoices = (clone $dasar)
-            ->with(['event.organizer', 'event.category'])
+            ->with(['event.organizer', 'event.category', 'latestPayment', 'validator'])
             ->latest('tanggal_validasi')
             ->paginate(10);
 
@@ -424,7 +478,7 @@ class SponsorController extends Controller
         $this->ownCommitment($commitment);
         abort_unless($commitment->hasInvoice(), 404, 'Invoice belum tersedia.');
 
-        $commitment->load(['event.organizer', 'event.category', 'sponsor']);
+        $commitment->load(['event.organizer', 'event.category', 'sponsor', 'latestPayment', 'validator']);
 
         return view('sponsor.inbox_show', compact('commitment'));
     }
@@ -434,6 +488,7 @@ class SponsorController extends Controller
         $this->ownCommitment($commitment);
         abort_unless($commitment->hasInvoice(), 404, 'Invoice belum tersedia.');
 
+        $commitment->load(['event.organizer', 'event.category', 'sponsor', 'latestPayment', 'validator']);
         $pdf = SimpleInvoicePdf::generate($commitment);
 
         return response($pdf, 200, [

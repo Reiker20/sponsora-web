@@ -69,8 +69,8 @@
 
     <div class="rounded-2xl border border-brand/15 bg-brand-50/40 p-4 space-y-4">
       <div>
-        <h3 class="text-sm font-bold text-brand">Metode Penerimaan Donasi / Sponsorship *</h3>
-        <p class="mt-0.5 text-xs text-gray-600">Wajib mengisi <b>minimal salah satu</b>: Rekening Bank <b>atau</b> Foto Kode QRIS (boleh mengisi keduanya sekaligus agar Sponsor mudah memilih).</p>
+        <h3 class="text-sm font-bold text-brand">Rekening / QRIS Tujuan Pencairan Dana dari Admin *</h3>
+        <p class="mt-0.5 text-xs text-gray-600">Data ini bersifat <b>privat untuk Admin Sponsora</b> guna menyalurkan dana sponsor ke organisasi Anda (tidak ditampilkan ke publik/Sponsor). Wajib mengisi <b>minimal salah satu</b>: Rekening Bank <b>atau</b> Foto Kode QRIS.</p>
         @error('metode_pembayaran')
           <p class="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{{ $message }}</p>
         @enderror
@@ -141,7 +141,11 @@
 
       <button type="submit" name="action" value="ajukan" class="btn btn-primary w-full"
               @disabled(! auth()->user()->isVerified())
-              onclick="return confirm('Simpan dan ajukan proposal ini untuk verifikasi Admin?')">
+              data-confirm-kicker="Verifikasi Proposal"
+              data-confirm-title="Simpan &amp; Ajukan Verifikasi?"
+              data-confirm="Proposal akan disimpan dan langsung dikirim ke Admin Sponsora untuk ditinjau sebelum tayang di katalog publik."
+              data-confirm-btn="Ya, Simpan &amp; Ajukan"
+              data-confirm-variant="primary">
         Simpan &amp; Ajukan Verifikasi
       </button>
 
