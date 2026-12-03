@@ -1,10 +1,15 @@
-
 @extends('layouts.panel')
 @section('title', 'Komitmen Masuk')
-@section('heading', 'Komitmen Masuk')
-@section('sub', 'Terima pengajuan dana dari Sponsor untuk mendanai kegiatan Anda.')
+@section('heading', 'Komitmen & Penyaluran Dana Masuk')
+@section('sub', 'Pantau status verifikasi pembayaran Sponsor oleh Admin dan penyaluran dana ke rekening organisasi Anda.')
 
 @section('content')
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-6">
+  <x-stat label="Menunggu Verifikasi Admin" :value="'Rp '.number_format($stats['menunggu_admin'],0,',','.')"/>
+  <x-stat label="Terkonfirmasi (Siap Disalurkan)" :value="'Rp '.number_format($stats['siap_disalurkan'],0,',','.')"/>
+  <x-stat label="Sudah Disalurkan ke Kami" :value="'Rp '.number_format($stats['sudah_disalurkan'],0,',','.')"/>
+</div>
+
 <div class="mb-4 flex flex-wrap gap-2 text-xs font-semibold">
     <a href="{{ route('organizer.komitmen') }}"
        class="rounded-full px-3 py-1.5 {{ ! request('status') ? 'bg-brand text-white' : 'bg-white' }}">
@@ -42,7 +47,7 @@
 
             <div class="text-left sm:text-right">
                 <p class="text-xs text-gray-500">
-                    {{ $c->status_pembayaran === 'Terverifikasi' ? 'Nominal Tervalidasi' : 'Nominal Klaim Sponsor' }}
+                    {{ $c->status_pembayaran === 'Terverifikasi' ? 'Nominal Terkonfirmasi Admin' : 'Nominal Klaim Sponsor' }}
                 </p>
                 <p class="text-xl font-bold text-brand">
                     @rp($c->nominal)
@@ -55,89 +60,50 @@
             </div>
         </div>
 
-        {{-- Informasi Bukti Pembayaran & Form Validasi Nominal --}}
-        <div class="mt-3 rounded-xl bg-gray-50 p-3 text-xs space-y-3">
+        {{-- Status Escrow Admin & Penyaluran ke Organizer --}}
+        <div class="mt-3 rounded-xl bg-gray-50 p-3 text-xs space-y-2">
             <div class="flex flex-wrap items-center gap-2">
-                <span class="font-semibold text-gray-600">Pembayaran:</span>
-
+                <span class="font-semibold text-gray-600">Verifikasi Escrow Admin:</span>
                 <x-badge :s="$c->status_pembayaran ?? 'Belum Dibayar'"/>
 
-                @if($c->bukti_pembayaran)
-                    <a href="{{ route('files.show', ['pembayaran', $c->id]) }}"
-                       target="_blank"
-                       class="font-semibold text-brand underline">
-                        Lihat bukti pembayaran
-                    </a>
-
-                    <span class="text-gray-400">
-                        · diunggah {{ $c->tanggal_bukti?->format('d M Y H:i') }}
-                    </span>
-
-                    @if($c->catatan_pembayaran)
-                        <span class="text-gray-500">
-                            · “{{ $c->catatan_pembayaran }}”
-                        </span>
-                    @endif
-                @else
-                    <span class="text-gray-400">
-                        Sponsor belum mengunggah bukti.
-                    </span>
+                @if($c->status_pembayaran === 'Menunggu Verifikasi')
+                    <span class="text-gray-500">· Admin sedang memeriksa bukti transfer Sponsor pada rekening bersama.</span>
+                @elseif($c->status_pembayaran === 'Ditolak')
+                    <span class="text-red-700">· Bukti transfer ditolak Admin. Menunggu Sponsor mengunggah ulang bukti yang benar.</span>
+                @elseif($c->hasInvoice())
+                    <span class="font-semibold text-brand">· Invoice Sponsor: {{ $c->nomor_invoice }}</span>
+                    <span class="text-gray-500">· dikonfirmasi {{ $c->tanggal_validasi?->format('d M Y H:i') }}</span>
                 @endif
             </div>
 
-            @if($c->bukti_pembayaran && $c->status_pembayaran !== 'Terverifikasi')
-                <form method="POST"
-                      action="{{ route('organizer.komitmen.validasi', $c) }}"
-                      class="grid gap-3 border-t border-gray-200 pt-3 sm:grid-cols-3 items-end">
-                    @csrf
-                    <div>
-                        <label class="label">Nominal Tervalidasi (Rp) *</label>
-                        <input type="number"
-                               name="nominal_tervalidasi"
-                               min="0"
-                               value="{{ old('nominal_tervalidasi', $c->nominal_klaim ?? $c->nominal) }}"
-                               required
-                               class="input !py-2 text-xs">
-                        <p class="mt-1 text-[10px] text-gray-500">Isi sesuai mutasi bank/QRIS (isi 0 jika bukti tidak sah).</p>
-                    </div>
-                    <div>
-                        <label class="label">Catatan untuk Sponsor (opsional)</label>
-                        <input type="text"
-                               name="catatan_organizer"
-                               maxlength="500"
-                               value="{{ old('catatan_organizer') }}"
-                               placeholder="mis. Mutasi masuk sesuai / disesuaikan"
-                               class="input !py-2 text-xs">
-                    </div>
-                    <div class="flex justify-end">
-                        <button class="btn btn-primary btn-sm w-full sm:w-auto">
-                            Validasi &amp; Kirim Invoice
-                        </button>
-                    </div>
-                </form>
-            @elseif($c->hasInvoice())
-                <div class="border-t border-gray-200 pt-2 flex flex-wrap items-center justify-between gap-2 text-emerald-800">
-                    <div>
-                        <span class="font-semibold">No. Invoice: {{ $c->nomor_invoice }}</span>
-                        <span class="text-gray-500">· divalidasi {{ $c->tanggal_validasi?->format('d M Y H:i') }}</span>
-                        @if($c->catatan_organizer)
-                            <p class="mt-0.5 text-gray-600">Catatan: “{{ $c->catatan_organizer }}”</p>
+            @if($c->status_pembayaran === 'Terverifikasi' && $c->nominal > 0)
+                <div class="border-t border-gray-200 pt-2 flex flex-wrap items-center justify-between gap-2">
+                    <div class="space-y-0.5">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-semibold text-gray-700">Status Penyaluran ke Rekening Anda:</span>
+                            <x-badge :s="$c->status_penyaluran"/>
+                        </div>
+                        @if($c->isDisbursed())
+                            <p class="text-emerald-800">
+                                Disalurkan @rp($c->nominal_disalurkan) pada {{ $c->tanggal_penyaluran?->format('d M Y H:i') }}
+                                oleh {{ $c->disburser?->name ?? 'Admin Sponsora' }} ke <b>{{ $c->rekening_penyaluran }}</b>.
+                                @if($c->catatan_penyaluran) — “{{ $c->catatan_penyaluran }}”@endif
+                            </p>
+                        @else
+                            <p class="text-amber-800">Dana sudah aman di rekening bersama Sponsora dan sedang diproses Admin untuk ditransfer ke rekening/QRIS event Anda.</p>
                         @endif
                     </div>
+
+                    @if($c->isDisbursed() && $c->bukti_penyaluran)
+                        <a href="{{ $c->buktiPenyaluranUrl() }}" target="_blank" class="btn btn-outline btn-sm">
+                            Lihat bukti penyaluran
+                        </a>
+                    @endif
                 </div>
-            @elseif($c->status === 'Menunggu Tanggapan')
-                @if($c->event->acceptsCommitments())
-                    <form method="POST"
-                          action="{{ route('organizer.komitmen.terima', $c) }}"
-                          class="pt-1">
-                        @csrf
-                        <button class="btn btn-primary btn-sm">Terima Komitmen</button>
-                    </form>
-                @else
-                    <p class="text-xs text-gray-500">
-                        Event tidak lagi menerima komitmen.
-                    </p>
-                @endif
+            @elseif($c->status_pembayaran === 'Terverifikasi' && $c->nominal === 0)
+                <p class="border-t border-gray-200 pt-2 text-red-700">
+                    Admin menetapkan nominal valid Rp 0 sehingga tidak ada dana yang disalurkan.
+                </p>
             @endif
         </div>
 

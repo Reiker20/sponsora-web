@@ -5,17 +5,18 @@ namespace App\Support;
 use App\Models\Commitment;
 
 /**
- * Generator PDF 1.4 mandiri untuk dokumen Invoice Sponsora (tanpa library eksternal).
+ * Generator PDF 1.4 mandiri untuk dokumen Invoice Resmi Sponsora (Escrow Admin).
  */
 class SimpleInvoicePdf
 {
     public static function generate(Commitment $commitment): string
     {
-        $commitment->loadMissing(['event.organizer', 'event.category', 'sponsor']);
+        $commitment->loadMissing(['event.organizer', 'event.category', 'sponsor', 'latestPayment', 'validator']);
 
         $event = $commitment->event;
         $organizer = $event->organizer;
         $sponsor = $commitment->sponsor;
+        $payment = $commitment->latestPayment;
 
         $invoiceNo = $commitment->nomor_invoice ?? ('INV-SPO-' . str_pad((string) $commitment->id, 4, '0', STR_PAD_LEFT));
         $validatedAt = ($commitment->tanggal_validasi ?? $commitment->updated_at ?? now())->format('d M Y H:i');
@@ -32,7 +33,7 @@ class SimpleInvoicePdf
         $lines[] = '0 755 595.28 86.89 re f';
         $lines[] = '1 1 1 rg';
         $lines[] = self::text(40, 806, 'F2', 20, 'SPONSORA');
-        $lines[] = self::text(40, 784, 'F1', 11, 'INVOICE RESMI VALIDASI DONASI & SPONSORSHIP EVENT');
+        $lines[] = self::text(40, 784, 'F1', 11, 'INVOICE RESMI KONFIRMASI PEMBAYARAN ESCROW ADMIN');
         $lines[] = self::text(410, 806, 'F2', 11, 'NO. INVOICE');
         $lines[] = self::text(410, 788, 'F1', 10, $invoiceNo);
 
@@ -43,32 +44,33 @@ class SimpleInvoicePdf
         $lines[] = '0.93 0.95 0.94 rg';
         $lines[] = '40 690 515.28 50 re f';
         $lines[] = '0.12 0.15 0.18 rg';
-        $lines[] = self::text(52, 722, 'F2', 9, 'TANGGAL VALIDASI');
+        $lines[] = self::text(52, 722, 'F2', 9, 'TANGGAL KONFIRMASI ADMIN');
         $lines[] = self::text(52, 706, 'F1', 10, $validatedAt . ' WIB');
         $lines[] = self::text(230, 722, 'F2', 9, 'TANGGAL TRANSFER / KLAIM');
         $lines[] = self::text(230, 706, 'F1', 10, $submittedAt . ' WIB');
-        $lines[] = self::text(415, 722, 'F2', 9, 'STATUS');
+        $lines[] = self::text(415, 722, 'F2', 9, 'STATUS PEMBAYARAN');
         $lines[] = '0.06 0.45 0.25 rg';
-        $lines[] = self::text(415, 706, 'F2', 10, 'TERVERIFIKASI');
+        $lines[] = self::text(415, 706, 'F2', 10, 'TERVERIFIKASI ADMIN');
         $lines[] = '0.12 0.15 0.18 rg';
 
-        // Parties section
-        $lines[] = self::text(40, 662, 'F2', 10, 'PENERIMA DANA (ORGANIZER)');
+        // Parties section (Platform Escrow & Sponsor — tanpa membocorkan rekening pribadi Organizer)
+        $lines[] = self::text(40, 662, 'F2', 10, 'PERANTARA RESMI (ESCROW PLATFORM)');
         $lines[] = self::text(310, 662, 'F2', 10, 'DONATUR (SPONSOR)');
         $lines[] = '0.85 0.87 0.86 RG 0.8 w 40 656 m 285 656 l S 310 656 m 555.28 656 l S';
 
-        $orgBank = $event->hasBankAccount()
-            ? "{$event->nama_bank} {$event->nomor_rekening} (a.n. {$event->atas_nama_rekening})"
-            : ($event->qris_image ? 'Metode Pembayaran: QRIS Organizer' : '-');
+        $platformRek = $payment?->rekening_tujuan ?: 'Rekening Resmi Platform Sponsora';
+        $adminName = $commitment->validator?->name ?? 'Admin Platform Sponsora';
 
         $y = 640;
-        foreach (self::wrap($organizer->nama_organisasi ?? '-', 40) as $part) {
-            $lines[] = self::text(40, $y, 'F2', 10, $part);
-            $y -= 14;
-        }
-        $lines[] = self::text(40, $y, 'F1', 9, 'Kontak: ' . ($organizer->kontak ?? '-'));
+        $lines[] = self::text(40, $y, 'F2', 10, 'Platform Sponsora (Rekening Bersama)');
+        $y -= 14;
+        $lines[] = self::text(40, $y, 'F1', 9, 'Dikonfirmasi oleh: ' . self::truncate($adminName, 34));
         $y -= 13;
-        foreach (self::wrap($orgBank, 44) as $part) {
+        foreach (self::wrap('Tujuan Escrow: ' . $platformRek, 44) as $part) {
+            $lines[] = self::text(40, $y, 'F1', 9, $part);
+            $y -= 13;
+        }
+        foreach (self::wrap('Penyaluran ke: ' . ($organizer->nama_organisasi ?? '-'), 44) as $part) {
             $lines[] = self::text(40, $y, 'F1', 9, $part);
             $y -= 13;
         }
@@ -87,11 +89,14 @@ class SimpleInvoicePdf
 
         // Event Details
         $ye = min($y, $ys) - 18;
-        $lines[] = self::text(40, $ye, 'F2', 10, 'RINCIAN KEGIATAN');
+        $lines[] = self::text(40, $ye, 'F2', 10, 'RINCIAN KEGIATAN & PENERIMA MANFAAT');
         $lines[] = '0.85 0.87 0.86 RG 0.8 w 40 ' . ($ye - 6) . ' m 555.28 ' . ($ye - 6) . ' l S';
         $ye -= 22;
         $lines[] = self::text(40, $ye, 'F1', 9, 'Nama Kegiatan');
         $lines[] = self::text(155, $ye, 'F2', 10, self::truncate($event->judul ?? '-', 62));
+        $ye -= 15;
+        $lines[] = self::text(40, $ye, 'F1', 9, 'Penyelenggara');
+        $lines[] = self::text(155, $ye, 'F1', 9, self::truncate($organizer->nama_organisasi ?? '-', 55));
         $ye -= 15;
         $lines[] = self::text(40, $ye, 'F1', 9, 'Kategori / Lokasi');
         $lines[] = self::text(155, $ye, 'F1', 9, ($event->category->nama_kategori ?? '-') . '  |  ' . self::truncate($event->lokasi ?? '-', 45));
@@ -104,7 +109,7 @@ class SimpleInvoicePdf
         $lines[] = '0.090 0.251 0.184 rg';
         $lines[] = '40 ' . ($yt - 6) . ' 515.28 24 re f';
         $lines[] = '1 1 1 rg';
-        $lines[] = self::text(50, $yt + 2, 'F2', 9, 'DESKRIPSI VALIDASI');
+        $lines[] = self::text(50, $yt + 2, 'F2', 9, 'DESKRIPSI VALIDASI PEMBAYARAN');
         $lines[] = self::text(420, $yt + 2, 'F2', 9, 'NOMINAL');
         $lines[] = '0.12 0.15 0.18 rg';
 
@@ -117,7 +122,7 @@ class SimpleInvoicePdf
         $lines[] = self::text(420, $rowY, 'F1', 10, $formatRp($klaim));
 
         $rowY -= 20;
-        $lines[] = self::text(50, $rowY, 'F2', 10, 'Nominal Tervalidasi Organizer (Masuk Mutasi)');
+        $lines[] = self::text(50, $rowY, 'F2', 10, 'Nominal Terkonfirmasi Admin Sponsora (Mutasi Escrow)');
         $lines[] = self::text(420, $rowY, 'F2', 10, $formatRp($valid));
 
         $rowY -= 12;
@@ -128,7 +133,7 @@ class SimpleInvoicePdf
         $lines[] = '0.93 0.96 0.90 rg';
         $lines[] = '40 ' . ($boxTop - 34) . ' 515.28 34 re f';
         $lines[] = '0.090 0.251 0.184 rg';
-        $lines[] = self::text(50, $boxTop - 21, 'F2', 11, 'TOTAL DONASI TERVALIDASI PADA INVOICE');
+        $lines[] = self::text(50, $boxTop - 21, 'F2', 11, 'TOTAL DONASI SAH PADA INVOICE RESMI');
         $lines[] = self::text(420, $boxTop - 21, 'F2', 12, $formatRp($valid));
         $lines[] = '0.12 0.15 0.18 rg';
 
@@ -138,7 +143,7 @@ class SimpleInvoicePdf
             $lines[] = '0.70 0.28 0.05 rg';
             $lines[] = self::text(40, $yn, 'F2', 9, 'CATATAN PENYESUAIAN NOMINAL:');
             $yn -= 14;
-            $msg = "Nominal pada invoice disesuaikan oleh Organizer dari klaim awal {$formatRp($klaim)} menjadi {$formatRp($valid)} sesuai hasil pengecekan bukti transfer.";
+            $msg = "Nominal pada invoice disesuaikan oleh Admin Sponsora dari klaim awal {$formatRp($klaim)} menjadi {$formatRp($valid)} sesuai mutasi rekening escrow.";
             foreach (self::wrap($msg, 92) as $part) {
                 $lines[] = self::text(40, $yn, 'F1', 9, $part);
                 $yn -= 13;
@@ -147,10 +152,11 @@ class SimpleInvoicePdf
             $yn -= 6;
         }
 
-        if (filled($commitment->catatan_organizer)) {
-            $lines[] = self::text(40, $yn, 'F2', 9, 'PESAN / CATATAN ORGANIZER:');
+        $note = $commitment->catatan_admin ?? $commitment->catatan_organizer;
+        if (filled($note)) {
+            $lines[] = self::text(40, $yn, 'F2', 9, 'PESAN / CATATAN ADMIN SPONSORA:');
             $yn -= 14;
-            foreach (self::wrap((string) $commitment->catatan_organizer, 92) as $part) {
+            foreach (self::wrap((string) $note, 92) as $part) {
                 $lines[] = self::text(40, $yn, 'F1', 9, $part);
                 $yn -= 13;
             }
@@ -159,8 +165,8 @@ class SimpleInvoicePdf
         // Footer
         $lines[] = '0.45 0.48 0.50 rg';
         $lines[] = '0.85 0.87 0.86 RG 0.6 w 40 70 m 555.28 70 l S';
-        $lines[] = self::text(40, 54, 'F1', 8, 'Dokumen ini diterbitkan secara otomatis oleh sistem Sponsora berdasarkan validasi aktual Organizer.');
-        $lines[] = self::text(40, 42, 'F1', 8, 'Nilai resmi yang diakui pada progres pendanaan event & laporan pertanggungjawaban adalah Nominal Tervalidasi.');
+        $lines[] = self::text(40, 54, 'F1', 8, 'Dokumen ini diterbitkan secara otomatis oleh sistem Sponsora setelah konfirmasi pembayaran oleh Admin Platform.');
+        $lines[] = self::text(40, 42, 'F1', 8, 'Dana dikelola via rekening bersama Sponsora untuk disalurkan kepada Organizer secara transparan dan akuntabel.');
 
         $stream = implode("\n", $lines);
 

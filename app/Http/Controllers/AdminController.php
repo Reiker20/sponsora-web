@@ -11,9 +11,11 @@ use App\Models\BankAccount;
 use App\Models\Payment;
 use App\Models\Report;
 use App\Models\ReportItem;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class AdminController extends Controller
 {
@@ -305,9 +307,9 @@ class AdminController extends Controller
         $totalKomitmen = (int) $commitments->sum('nominal');
         $totalPengeluaran = $keuangan ? $keuangan->totalPengeluaran() : 0;
 
-        // Dana terkonfirmasi: bukti transfer yang diverifikasi Admin (SCRUM-74),
-        // atau donasi langsung yang sudah divalidasi Organizer.
-        $terkonfirmasi = fn ($c) => ($v = (int) $c->payments->where('status', 'Terverifikasi')->sum('nominal_transfer')) > 0
+        // Dana terkonfirmasi: bukti transfer yang diverifikasi Admin (escrow),
+        // atau komitmen legacy yang berstatus Terverifikasi.
+        $terkonfirmasi = fn ($c) => ($v = (int) $c->payments->where('status', 'Terverifikasi')->sum(fn ($p) => $p->effectiveNominal())) > 0
             ? $v
             : ($c->status_pembayaran === 'Terverifikasi' ? (int) $c->nominal : 0);
 
@@ -451,15 +453,49 @@ class AdminController extends Controller
             : "Pos \"{$item->uraian}\" ditandai {$data['status_admin']}; Organizer diberi tahu.");
     }
 
-    // ---------- Rekening tujuan transfer (SCRUM-81) ----------
+    // ---------- Rekening & QRIS tujuan transfer platform (SCRUM-81 + Escrow) ----------
     private function rekeningRules(): array
     {
         return [
             'nama_bank' => 'required|string|max:50',
-            'nomor_rekening' => ['required', 'string', 'max:30', 'regex:/^[0-9\- ]{5,30}$/'],
+            'nomor_rekening' => ['nullable', 'string', 'max:30', 'regex:/^[0-9\- ]{5,30}$/'],
             'atas_nama' => 'required|string|max:100',
             'catatan' => 'nullable|string|max:255',
+            'qris_image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+            'hapus_qris' => 'nullable|boolean',
         ];
+    }
+
+    private function prepareBankAccountData(Request $request, array $data, ?BankAccount $rekening = null): array
+    {
+        $hasBank = filled($data['nomor_rekening'] ?? null);
+        $hapusQris = $request->boolean('hapus_qris');
+        $hasQris = $request->hasFile('qris_image')
+            || ($rekening && filled($rekening->qris_image) && ! $hapusQris);
+
+        if (! $hasBank && ! $hasQris) {
+            throw ValidationException::withMessages([
+                'metode_rekening' => 'Minimal isi Nomor Rekening Bank atau unggah Foto QRIS resmi platform.',
+            ]);
+        }
+
+        unset($data['hapus_qris']);
+
+        if (! $hasBank) {
+            $data['nomor_rekening'] = null;
+        }
+
+        if ($request->hasFile('qris_image')) {
+            if ($rekening?->qris_image) {
+                Storage::disk('public')->delete($rekening->qris_image);
+            }
+            $data['qris_image'] = $request->file('qris_image')->store('rekening-qris', 'public');
+        } elseif ($hapusQris && $rekening?->qris_image) {
+            Storage::disk('public')->delete($rekening->qris_image);
+            $data['qris_image'] = null;
+        }
+
+        return $data;
     }
 
     public function rekening()
@@ -473,20 +509,28 @@ class AdminController extends Controller
     {
         $data = $request->validate($this->rekeningRules(), [
             'nomor_rekening.regex' => 'Nomor rekening hanya boleh berisi angka, spasi, atau tanda hubung.',
+            'qris_image.max' => 'Ukuran gambar QRIS maksimal 2 MB.',
         ]);
+
+        $data = $this->prepareBankAccountData($request, $data);
 
         BankAccount::create($data + ['is_active' => $request->boolean('is_active')]);
 
-        return back()->with('success', 'Rekening tujuan ditambahkan.');
+        return back()->with('success', 'Rekening / QRIS tujuan platform ditambahkan.');
     }
 
     public function rekeningUpdate(Request $request, BankAccount $rekening)
     {
-        $rekening->update($request->validate($this->rekeningRules(), [
+        $data = $request->validate($this->rekeningRules(), [
             'nomor_rekening.regex' => 'Nomor rekening hanya boleh berisi angka, spasi, atau tanda hubung.',
-        ]));
+            'qris_image.max' => 'Ukuran gambar QRIS maksimal 2 MB.',
+        ]);
 
-        return back()->with('success', 'Rekening tujuan diperbarui.');
+        $data = $this->prepareBankAccountData($request, $data, $rekening);
+
+        $rekening->update($data);
+
+        return back()->with('success', 'Rekening / QRIS tujuan platform diperbarui.');
     }
 
     public function rekeningToggle(BankAccount $rekening)
@@ -498,64 +542,210 @@ class AdminController extends Controller
 
     public function rekeningDestroy(BankAccount $rekening)
     {
+        if ($rekening->qris_image) {
+            Storage::disk('public')->delete($rekening->qris_image);
+        }
+
         $rekening->delete();
 
         return back()->with('success', 'Rekening dihapus.');
     }
 
-
-    // ---------- Verifikasi dana masuk dari Sponsor (SCRUM-74) ----------
+    // ---------- Verifikasi dana masuk & penyaluran ke Organizer (Escrow) ----------
     public function pembayaran(Request $request)
     {
         $status = $request->input('status', 'Menunggu Verifikasi');
 
-        $payments = Payment::with(['commitment.sponsor', 'commitment.event.organizer', 'verifier'])
-            ->when($status !== 'Semua', fn ($q) => $q->where('status', $status))
+        $payments = Payment::with(['commitment.sponsor', 'commitment.event.organizer', 'commitment.disburser', 'verifier', 'bankAccount'])
+            ->when($status === 'Perlu Disalurkan', fn ($q) => $q->where('status', 'Terverifikasi')
+                ->whereHas('commitment', fn ($c) => $c->where('status_pembayaran', 'Terverifikasi')
+                    ->where('nominal', '>', 0)
+                    ->where('status_penyaluran', 'Menunggu Penyaluran')))
+            ->when($status === 'Sudah Disalurkan', fn ($q) => $q->where('status', 'Terverifikasi')
+                ->whereHas('commitment', fn ($c) => $c->where('status_penyaluran', 'Disalurkan')))
+            ->when(in_array($status, ['Menunggu Verifikasi', 'Terverifikasi', 'Ditolak'], true), fn ($q) => $q->where('status', $status))
             ->latest()
             ->get();
+
+        $perluDisalurkanQuery = Commitment::where('status_pembayaran', 'Terverifikasi')
+            ->where('nominal', '>', 0)
+            ->where('status_penyaluran', 'Menunggu Penyaluran');
 
         return view('admin.pembayaran', [
             'payments' => $payments,
             'status' => $status,
             'stats' => [
                 'menunggu' => Payment::where('status', 'Menunggu Verifikasi')->count(),
-                'terverifikasi' => Payment::where('status', 'Terverifikasi')->sum('nominal_transfer'),
+                'terverifikasi' => (int) Payment::where('status', 'Terverifikasi')->get()->sum(fn (Payment $p) => $p->effectiveNominal()),
+                'perlu_disalurkan' => (clone $perluDisalurkanQuery)->count(),
+                'nominal_perlu_disalurkan' => (int) (clone $perluDisalurkanQuery)->sum('nominal'),
+                'sudah_disalurkan' => (int) Commitment::where('status_penyaluran', 'Disalurkan')->sum('nominal_disalurkan'),
                 'ditolak' => Payment::where('status', 'Ditolak')->count(),
             ],
         ]);
     }
+
     public function pembayaranVerifikasi(Request $request, Payment $payment)
     {
         abort_unless($payment->isPending(), 403, 'Pembayaran ini sudah diverifikasi.');
 
         $data = $request->validate([
             'status' => 'required|in:Disetujui,Ditolak',
+            'nominal_tervalidasi' => 'nullable|integer|min:0|max:100000000000',
             'catatan' => 'nullable|required_if:status,Ditolak|string|max:500',
         ], [
             'catatan.required_if' => 'Catatan wajib diisi saat menolak bukti transfer.',
         ]);
 
         $disetujui = $data['status'] === 'Disetujui';
+        $adminId = $request->user()->id;
 
-        $payment->update([
-            'status' => $disetujui ? 'Terverifikasi' : 'Ditolak',
-            'catatan_admin' => $data['catatan'] ?? null,
-            'verified_by' => $request->user()->id,
-            'tanggal_verifikasi' => now(),
-        ]);
+        [$c, $valid, $klaim, $invoiceNo] = DB::transaction(function () use ($payment, $data, $disetujui, $adminId) {
+            $p = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            abort_unless($p->isPending(), 403, 'Pembayaran ini sudah diverifikasi.');
 
-        $c = $payment->commitment()->with(['event.organizer', 'sponsor'])->first();
+            $commitment = Commitment::whereKey($p->commitment_id)->lockForUpdate()->firstOrFail();
+            $klaim = (int) ($commitment->nominal_klaim ?? $p->nominal_transfer);
+
+            if ($disetujui) {
+                $valid = array_key_exists('nominal_tervalidasi', $data) && $data['nominal_tervalidasi'] !== null
+                    ? (int) $data['nominal_tervalidasi']
+                    : (int) $p->nominal_transfer;
+
+                $invoiceNo = 'INV-SPO-' . now()->format('Ymd') . '-' . str_pad((string) $commitment->id, 4, '0', STR_PAD_LEFT);
+
+                $p->update([
+                    'status' => 'Terverifikasi',
+                    'nominal_tervalidasi' => $valid,
+                    'catatan_admin' => $data['catatan'] ?? null,
+                    'verified_by' => $adminId,
+                    'tanggal_verifikasi' => now(),
+                ]);
+
+                $commitment->update([
+                    'nominal_klaim' => $klaim,
+                    'nominal_tervalidasi' => $valid,
+                    'nominal' => $valid,
+                    'status' => 'Diterima',
+                    'status_pembayaran' => 'Terverifikasi',
+                    'validated_by' => $adminId,
+                    'catatan_admin' => $data['catatan'] ?? null,
+                    'nomor_invoice' => $invoiceNo,
+                    'tanggal_validasi' => now(),
+                    'status_penyaluran' => $valid > 0 ? 'Menunggu Penyaluran' : 'Tidak Disalurkan',
+                ]);
+
+                return [$commitment, $valid, $klaim, $invoiceNo];
+            }
+
+            $p->update([
+                'status' => 'Ditolak',
+                'catatan_admin' => $data['catatan'],
+                'verified_by' => $adminId,
+                'tanggal_verifikasi' => now(),
+            ]);
+
+            $commitment->update([
+                'status_pembayaran' => 'Ditolak',
+                'catatan_admin' => $data['catatan'],
+                'status_penyaluran' => 'Belum Siap',
+            ]);
+
+            return [$commitment, 0, $klaim, null];
+        });
+
+        $c->load(['event.organizer', 'sponsor']);
         $judul = $c->event->judul;
 
         if ($disetujui) {
-            Notifikasi::kirim($c->sponsor->user_id,
-                "Dana Anda untuk \"{$judul}\" telah diverifikasi Admin.", route('sponsor.pembayaran', $c));
-            Notifikasi::kirim($c->event->organizer->user_id,
-                "Dana dari {$c->sponsor->nama_perusahaan} untuk \"{$judul}\" telah diverifikasi Admin.", route('organizer.komitmen'));
-        } else {
-            Notifikasi::kirim($c->sponsor->user_id,
-                "Bukti transfer untuk \"{$judul}\" ditolak: {$data['catatan']}. Silakan unggah ulang.", route('sponsor.pembayaran', $c));
+            $validFormatted = 'Rp ' . number_format($valid, 0, ',', '.');
+            $pesanSponsor = "Invoice {$invoiceNo}: Pembayaran Anda untuk \"{$judul}\" telah dikonfirmasi Admin sebesar {$validFormatted}.";
+            if ($klaim !== $valid) {
+                $klaimFormatted = 'Rp ' . number_format($klaim, 0, ',', '.');
+                $pesanSponsor .= " (Disesuaikan dari klaim awal {$klaimFormatted}).";
+            }
+
+            Notifikasi::kirim($c->sponsor->user_id, $pesanSponsor, route('sponsor.inbox.show', $c));
+            Notifikasi::kirim(
+                $c->event->organizer->user_id,
+                "Dana dari {$c->sponsor->nama_perusahaan} untuk \"{$judul}\" sebesar {$validFormatted} telah dikonfirmasi Admin dan masuk antrean penyaluran.",
+                route('organizer.komitmen')
+            );
+
+            return back()->with('success', "Dana dikonfirmasi sebesar {$validFormatted}. Invoice {$invoiceNo} terkirim ke Inbox Sponsor.");
         }
-        return back()->with('success', $disetujui ? 'Dana diverifikasi.' : 'Bukti transfer ditolak, Sponsor diberi tahu.');
+
+        Notifikasi::kirim(
+            $c->sponsor->user_id,
+            "Bukti transfer untuk \"{$judul}\" ditolak Admin: {$data['catatan']}. Silakan unggah ulang.",
+            route('sponsor.pembayaran', $c)
+        );
+
+        return back()->with('success', 'Bukti transfer ditolak, Sponsor diberi tahu.');
+    }
+
+    public function pembayaranSalurkan(Request $request, Payment $payment)
+    {
+        $payment->loadMissing('commitment.event.organizer', 'commitment.sponsor');
+        abort_unless(
+            $payment->isVerified() && $payment->commitment?->needsDisbursement(),
+            403,
+            'Pembayaran ini belum terverifikasi atau sudah disalurkan ke Organizer.'
+        );
+
+        $data = $request->validate([
+            'tanggal_penyaluran' => 'required|date|before_or_equal:today',
+            'bukti_penyaluran' => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'catatan_penyaluran' => 'nullable|string|max:500',
+        ], [
+            'tanggal_penyaluran.required' => 'Tanggal penyaluran dana wajib diisi.',
+            'tanggal_penyaluran.before_or_equal' => 'Tanggal penyaluran tidak boleh di masa depan.',
+            'bukti_penyaluran.required' => 'Bukti penyaluran dana ke Organizer wajib diunggah.',
+            'bukti_penyaluran.mimes' => 'Bukti penyaluran harus berformat JPG, PNG, atau PDF.',
+            'bukti_penyaluran.max' => 'Ukuran bukti penyaluran maksimal 5 MB.',
+        ]);
+
+        $path = $request->file('bukti_penyaluran')->store('disbursements/bukti', 'local');
+        $adminId = $request->user()->id;
+
+        $disbursed = DB::transaction(function () use ($payment, $data, $path, $adminId) {
+            $p = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            $c = Commitment::whereKey($p->commitment_id)->with('event.organizer', 'sponsor')->lockForUpdate()->firstOrFail();
+
+            abort_unless($p->isVerified() && $c->needsDisbursement(), 403, 'Dana untuk komitmen ini sudah disalurkan.');
+
+            $event = $c->event;
+            $tujuan = $event->hasBankAccount()
+                ? "{$event->nama_bank} {$event->nomor_rekening} a.n. {$event->atas_nama_rekening}"
+                : ($event->qris_image ? 'QRIS Organizer (' . $event->organizer->nama_organisasi . ')' : 'Rekening Organizer');
+
+            $c->update([
+                'status_penyaluran' => 'Disalurkan',
+                'nominal_disalurkan' => $c->nominal,
+                'rekening_penyaluran' => $tujuan,
+                'bukti_penyaluran' => $path,
+                'tanggal_penyaluran' => Carbon::parse($data['tanggal_penyaluran'])->setTimeFrom(now()),
+                'disalurkan_oleh' => $adminId,
+                'catatan_penyaluran' => $data['catatan_penyaluran'] ?? null,
+            ]);
+
+            return $c;
+        });
+
+        $nominalText = 'Rp ' . number_format((int) $disbursed->nominal_disalurkan, 0, ',', '.');
+        $judul = $disbursed->event->judul;
+
+        Notifikasi::kirim(
+            $disbursed->event->organizer->user_id,
+            "Dana {$nominalText} dari {$disbursed->sponsor->nama_perusahaan} untuk \"{$judul}\" telah disalurkan Admin ke rekening Anda.",
+            route('organizer.komitmen')
+        );
+        Notifikasi::kirim(
+            $disbursed->sponsor->user_id,
+            "Dana Anda ({$nominalText}) untuk \"{$judul}\" telah disalurkan Admin ke {$disbursed->event->organizer->nama_organisasi}.",
+            route('progress.show', $disbursed->event)
+        );
+
+        return back()->with('success', "Dana {$nominalText} berhasil disalurkan ke {$disbursed->event->organizer->nama_organisasi}.");
     }
 }

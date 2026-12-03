@@ -110,7 +110,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::post('/rekening/{rekening}/status', [AdminController::class, 'rekeningToggle'])->name('rekening.toggle');
     Route::delete('/rekening/{rekening}', [AdminController::class, 'rekeningDestroy'])->name('rekening.destroy');
 
-    // SCRUM-74: verifikasi dana masuk
+    // SCRUM-74 & Escrow Disbursement: verifikasi dana masuk & penyaluran ke Organizer
     Route::get('/pembayaran', [AdminController::class, 'pembayaran'])->name('pembayaran');
     Route::post('/pembayaran/{payment}', [AdminController::class, 'pembayaranVerifikasi'])->name('pembayaran.verifikasi');
+    Route::post('/pembayaran/{payment}/salurkan', [AdminController::class, 'pembayaranSalurkan'])->name('pembayaran.salurkan');
 });

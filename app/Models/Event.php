@@ -39,12 +39,13 @@ class Event extends Model
         return (int) ($this->attributes['dana_sum'] ?? $this->commitments()->where('status', 'Diterima')->sum('nominal'));
     }
 
-    /** Dana yang sudah dicek Admin (bukti transfer Terverifikasi). Berbeda dari dana_terkumpul (komitmen diterima). */
+    /** Dana yang sudah dicek Admin (bukti transfer Terverifikasi). */
     public function getDanaTerverifikasiAttribute(): int
     {
         return (int) Payment::where('status', 'Terverifikasi')
             ->whereHas('commitment', fn ($q) => $q->where('event_id', $this->id))
-            ->sum('nominal_transfer');
+            ->get()
+            ->sum(fn (Payment $p) => $p->effectiveNominal());
     }
 
     public function getMitraCountAttribute(): int

@@ -48,14 +48,28 @@
       @if($e->isEditable())
         <a href="{{ route('organizer.proposals.edit', $e) }}" class="btn btn-outline btn-sm">Ubah</a>
 
-        <form method="POST" action="{{ route('organizer.proposals.ajukan', $e) }}" onsubmit="return confirm('Ajukan proposal \'{{ addslashes($e->judul) }}\' untuk diverifikasi Admin? Setelah diajukan, proposal akan ditinjau Admin sebelum tayang di katalog.')">
+        <form method="POST" action="{{ route('organizer.proposals.ajukan', $e) }}"
+              data-confirm-kicker="Verifikasi Proposal"
+              data-confirm-title="Ajukan Proposal ke Admin?"
+              data-confirm="Proposal akan dikirim ke antrean verifikasi Admin sebelum ditayangkan di katalog publik."
+              data-confirm-sponsor-label="Judul Kegiatan"
+              data-confirm-sponsor="{{ $e->judul }}"
+              data-confirm-btn="Ya, Ajukan Verifikasi"
+              data-confirm-variant="primary">
           @csrf
           <button class="btn btn-primary btn-sm" @disabled(! auth()->user()->isVerified()) title="{{ ! auth()->user()->isVerified() ? 'Akun Anda belum disetujui Admin' : 'Ajukan untuk verifikasi' }}">
             Ajukan Verifikasi
           </button>
         </form>
 
-        <form method="POST" action="{{ route('organizer.proposals.destroy', $e) }}" onsubmit="return confirm('Hapus proposal ini?')">
+        <form method="POST" action="{{ route('organizer.proposals.destroy', $e) }}"
+              data-confirm-kicker="Hapus Proposal"
+              data-confirm-title="Hapus Proposal Ini?"
+              data-confirm="Proposal yang dihapus tidak dapat dikembalikan."
+              data-confirm-sponsor-label="Judul Proposal"
+              data-confirm-sponsor="{{ $e->judul }}"
+              data-confirm-btn="Ya, Hapus Proposal"
+              data-confirm-variant="danger">
           @csrf
           @method('DELETE')
           <button class="btn btn-danger btn-sm">Hapus</button>
@@ -63,7 +77,14 @@
       @endif
 
       @if($e->status === 'Terverifikasi')
-        <form method="POST" action="{{ route('organizer.proposals.selesai', $e) }}" onsubmit="return confirm('Tandai event selesai? Event tidak lagi menerima komitmen dan kewajiban laporan dibuka.')">
+        <form method="POST" action="{{ route('organizer.proposals.selesai', $e) }}"
+              data-confirm-kicker="Penyelesaian Kegiatan"
+              data-confirm-title="Tandai Kegiatan Telah Selesai?"
+              data-confirm="Event tidak lagi menerima komitmen baru dan kewajiban pelaporan pertanggungjawaban akan dibuka."
+              data-confirm-sponsor-label="Judul Kegiatan"
+              data-confirm-sponsor="{{ $e->judul }}"
+              data-confirm-btn="Ya, Tandai Selesai"
+              data-confirm-variant="lime">
           @csrf
           <button class="btn btn-lime btn-sm">Tandai Selesai</button>
         </form>

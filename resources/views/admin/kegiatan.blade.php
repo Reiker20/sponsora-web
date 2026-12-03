@@ -9,6 +9,14 @@
 <tbody class="divide-y divide-gray-100">@forelse($events as $e)<tr><td class="td font-medium">{{ $e->judul }}</td><td class="td">{{ $e->organizer->nama_organisasi }}</td>
   <td class="td">@rp($e->dana_terkumpul) <span class="text-xs text-gray-400">/ @rp($e->target_dana)</span></td><td class="td">{{ $e->mitra_count }}</td><td class="td"><x-badge :s="$e->status"/></td>
   <td class="td"><div class="flex justify-end gap-2"><a class="btn btn-outline btn-sm" href="{{ route('progress.show', $e) }}">Progres</a><a class="btn btn-outline btn-sm" href="{{ route('events.show', $e) }}">Detail</a>
-    <form method="POST" action="{{ route('admin.kegiatan.destroy', $e) }}" onsubmit="return confirm('Hapus kegiatan beserta seluruh komitmen dan laporannya?')">@csrf @method('DELETE')<button class="btn btn-danger btn-sm">Hapus</button></form></div></td></tr>
+    <form method="POST" action="{{ route('admin.kegiatan.destroy', $e) }}"
+          data-confirm-kicker="Tindakan Permanen"
+          data-confirm-title="Hapus Kegiatan Beserta Seluruh Datanya?"
+          data-confirm="Seluruh data kegiatan, komitmen pendanaan, dan laporan pertanggungjawaban terkait akan dihapus permanen dan tidak dapat dikembalikan."
+          data-confirm-sponsor-label="Nama Kegiatan"
+          data-confirm-sponsor="{{ $e->judul }}"
+          data-confirm-target="{{ $e->organizer->nama_organisasi }}"
+          data-confirm-btn="Ya, Hapus Permanen"
+          data-confirm-variant="danger">@csrf @method('DELETE')<button class="btn btn-danger btn-sm">Hapus</button></form></div></td></tr>
 @empty<tr><td colspan="6" class="td py-8 text-center text-gray-500">Tidak ada kegiatan.</td></tr>@endforelse</tbody></table></div>
 @endsection

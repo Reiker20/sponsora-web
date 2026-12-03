@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BankAccount;
 use App\Models\Category;
 use App\Models\Event;
 use Illuminate\Http\Request;
@@ -34,8 +35,10 @@ class EventController extends Controller
 
         $event->loadMissing(['organizer.user', 'category']);
         $myCommitment = $user?->isSponsor() && $user->sponsorProfile
-            ? $event->commitments()->where('sponsor_id', $user->sponsorProfile->id)->latest()->first() : null;
+            ? $event->commitments()->with('latestPayment')->where('sponsor_id', $user->sponsorProfile->id)->latest()->first()
+            : null;
+        $platformAccounts = BankAccount::active()->orderBy('nama_bank')->get();
 
-        return view('events.show', compact('event', 'myCommitment'));
+        return view('events.show', compact('event', 'myCommitment', 'platformAccounts'));
     }
 }

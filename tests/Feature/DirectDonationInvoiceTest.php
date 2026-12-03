@@ -2,11 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\BankAccount;
 use App\Models\Category;
 use App\Models\Commitment;
 use App\Models\Event;
-use App\Models\Notifikasi;
 use App\Models\OrganizerProfile;
+use App\Models\Payment;
 use App\Models\SponsorProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -18,17 +19,25 @@ class DirectDonationInvoiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    private User $adminUser;
     private User $organizerUser;
     private OrganizerProfile $organizer;
     private User $sponsorUser;
     private SponsorProfile $sponsor;
     private Category $category;
+    private BankAccount $platformBank;
 
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('public');
         Storage::fake('local');
+
+        $this->adminUser = User::factory()->create([
+            'name' => 'Admin Escrow Sponsora',
+            'role' => 'admin',
+            'status_verifikasi' => 'Disetujui',
+        ]);
 
         $this->organizerUser = User::factory()->create([
             'role' => 'organizer',
@@ -56,6 +65,14 @@ class DirectDonationInvoiceTest extends TestCase
 
         $this->category = Category::create([
             'nama_kategori' => 'Sosial',
+        ]);
+
+        $this->platformBank = BankAccount::create([
+            'nama_bank' => 'Mandiri',
+            'nomor_rekening' => '777888999000',
+            'atas_nama' => 'PT Sponsora Escrow Resmi',
+            'qris_image' => 'rekening-qris/platform-qris.png',
+            'is_active' => true,
         ]);
     }
 
@@ -86,22 +103,20 @@ class DirectDonationInvoiceTest extends TestCase
             'benefit_sponsor' => 'Logo perusahaan pada paket bantuan dan backdrop.',
             'tanggal_pelaksanaan' => now()->addDays(15),
             'nama_bank' => 'BCA',
-            'nomor_rekening' => '1234567890',
-            'atas_nama_rekening' => 'Komunitas Peduli Negeri',
-            'qris_image' => 'qris/sample-qris.png',
+            'nomor_rekening' => '9192939495',
+            'atas_nama_rekening' => 'Rekening Privat Organizer',
+            'qris_image' => 'qris/organizer-private-qris.png',
             'status' => 'Terverifikasi',
         ], $overrides));
     }
 
-    public function test_proposal_requires_at_least_bank_account_or_qris(): void
+    public function test_proposal_requires_at_least_bank_account_or_qris_for_disbursement(): void
     {
-        // 1. Kosong keduanya -> ditolak validasi
         $this->actingAs($this->organizerUser)
             ->post(route('organizer.proposals.store'), $this->baseProposalPayload())
             ->assertSessionHasErrors('metode_pembayaran');
         $this->assertSame(0, Event::count());
 
-        // 2. Rekening bank saja -> berhasil
         $this->actingAs($this->organizerUser)
             ->post(route('organizer.proposals.store'), $this->baseProposalPayload([
                 'judul' => 'Proposal Bank Saja',
@@ -118,7 +133,6 @@ class DirectDonationInvoiceTest extends TestCase
             'qris_image' => null,
         ]);
 
-        // 3. QRIS saja -> berhasil
         $this->actingAs($this->organizerUser)
             ->post(route('organizer.proposals.store'), $this->baseProposalPayload([
                 'judul' => 'Proposal QRIS Saja',
@@ -130,75 +144,78 @@ class DirectDonationInvoiceTest extends TestCase
         $this->assertNotNull($qrisEvent->qris_image);
         Storage::disk('public')->assertExists($qrisEvent->qris_image);
 
-        // 4. Edit proposal QRIS saja dengan menghapus QRIS tanpa mengisi rekening -> gagal
         $this->actingAs($this->organizerUser)
             ->put(route('organizer.proposals.update', $qrisEvent), $this->baseProposalPayload([
                 'judul' => 'Proposal QRIS Saja',
                 'hapus_qris' => '1',
             ]))
             ->assertSessionHasErrors('metode_pembayaran');
-
-        // 5. Keduanya sekaligus -> berhasil
-        $this->actingAs($this->organizerUser)
-            ->post(route('organizer.proposals.store'), $this->baseProposalPayload([
-                'judul' => 'Proposal Bank dan QRIS',
-                'nama_bank' => 'BRI',
-                'nomor_rekening' => '001122334455',
-                'atas_nama_rekening' => 'Komunitas Peduli Negeri',
-                'qris_image' => UploadedFile::fake()->image('qris-2.jpg', 400, 400),
-            ]))
-            ->assertRedirect(route('organizer.proposals'));
-
-        $bothEvent = Event::where('judul', 'Proposal Bank dan QRIS')->firstOrFail();
-        $this->assertSame('BRI', $bothEvent->nama_bank);
-        $this->assertNotNull($bothEvent->qris_image);
     }
 
-    public function test_event_detail_displays_organizer_bank_and_qris_and_sponsor_can_donate_with_proof(): void
+    public function test_event_detail_displays_platform_escrow_accounts_hides_organizer_bank_and_sponsor_checks_out_to_admin(): void
     {
         $event = $this->createVerifiedEvent();
 
+        // Halaman event menampilkan rekening & QRIS Admin Platform (dengan teleport modal & zoom QRIS), BUKAN rekening/QRIS Organizer
         $this->actingAs($this->sponsorUser)
             ->get(route('events.show', $event))
             ->assertOk()
-            ->assertSee('BCA')
-            ->assertSee('1234567890')
-            ->assertSee('Komunitas Peduli Negeri')
-            ->assertSee('sample-qris.png');
+            ->assertSee('777888999000')
+            ->assertSee('PT Sponsora Escrow Resmi')
+            ->assertSee('platform-qris.png')
+            ->assertSee('x-teleport="body"', false)
+            ->assertSee('Perbesar QRIS')
+            ->assertDontSee('9192939495')
+            ->assertDontSee('Rekening Privat Organizer')
+            ->assertDontSee('organizer-private-qris.png');
 
         // Tanpa bukti transfer -> gagal validasi
         $this->actingAs($this->sponsorUser)
             ->post(route('sponsor.komitmen.store', $event), [
+                'bank_account_id' => $this->platformBank->id,
                 'nominal' => 5000000,
                 'bentuk_dukungan' => 'Dana Tunai',
             ])
             ->assertSessionHasErrors('bukti_pembayaran');
 
-        // Dengan nominal + bukti transfer -> berhasil masuk antrean validasi Organizer
+        // Checkout ke rekening Admin -> Commitment + Payment Menunggu Verifikasi & notifikasi ke Admin
         $this->actingAs($this->sponsorUser)
             ->post(route('sponsor.komitmen.store', $event), [
+                'bank_account_id' => $this->platformBank->id,
+                'nama_pengirim' => 'PT Sinar Harapan',
+                'tanggal_transfer' => now()->toDateString(),
                 'nominal' => 5000000,
                 'bentuk_dukungan' => 'Dana Tunai',
-                'catatan' => 'Sudah transfer via mobile banking BCA.',
+                'catatan' => 'Transfer ke rekening escrow Mandiri Sponsora.',
                 'bukti_pembayaran' => UploadedFile::fake()->image('bukti-tf.jpg'),
             ])
             ->assertSessionHas('komitmen_sukses', 5000000);
 
         $commitment = Commitment::firstOrFail();
+        $payment = Payment::firstOrFail();
+
         $this->assertSame(5000000, $commitment->nominal);
         $this->assertSame(5000000, $commitment->nominal_klaim);
         $this->assertNull($commitment->nominal_tervalidasi);
         $this->assertSame('Menunggu Tanggapan', $commitment->status);
         $this->assertSame('Menunggu Verifikasi', $commitment->status_pembayaran);
-        $this->assertNotNull($commitment->bukti_pembayaran);
-        Storage::disk('local')->assertExists($commitment->bukti_pembayaran);
+        $this->assertSame('Belum Siap', $commitment->status_penyaluran);
+        $this->assertSame($this->platformBank->id, $payment->bank_account_id);
+        $this->assertSame('Menunggu Verifikasi', $payment->status);
+        $this->assertSame(5000000, $payment->nominal_transfer);
+        Storage::disk('local')->assertExists($payment->bukti_transfer);
 
-        // Sebelum divalidasi Organizer, dana_terkumpul event belum bertambah
+        // Sebelum dikonfirmasi Admin, dana_terkumpul event belum bertambah
         $this->assertSame(0, $event->fresh()->dana_terkumpul);
         $this->assertSame(0, $event->fresh()->mitra_count);
+
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->adminUser->id,
+            'url' => route('admin.pembayaran'),
+        ]);
     }
 
-    public function test_organizer_validates_exact_nominal_generates_invoice_and_notifies_sponsor(): void
+    public function test_organizer_cannot_validate_or_accept_commitment_directly(): void
     {
         $event = $this->createVerifiedEvent();
         $commitment = Commitment::create([
@@ -209,104 +226,120 @@ class DirectDonationInvoiceTest extends TestCase
             'bentuk_dukungan' => 'Dana Tunai',
             'status' => 'Menunggu Tanggapan',
             'status_pembayaran' => 'Menunggu Verifikasi',
-            'bukti_pembayaran' => 'pembayaran/bukti.jpg',
+            'bukti_pembayaran' => 'payments/bukti/tf.jpg',
             'tanggal_bukti' => now(),
             'tanggal_pengajuan' => now(),
         ]);
 
         $this->actingAs($this->organizerUser)
-            ->post(route('organizer.komitmen.validasi', $commitment), [
+            ->post(route('organizer.komitmen.validasi', $commitment), ['nominal_tervalidasi' => 5000000])
+            ->assertForbidden();
+
+        $this->actingAs($this->organizerUser)
+            ->post(route('organizer.komitmen.terima', $commitment))
+            ->assertForbidden();
+
+        $this->assertSame('Menunggu Tanggapan', $commitment->fresh()->status);
+        $this->assertNull($commitment->fresh()->nomor_invoice);
+    }
+
+    public function test_admin_confirms_payment_issues_invoice_and_disburses_funds_to_organizer(): void
+    {
+        $event = $this->createVerifiedEvent();
+        $commitment = Commitment::create([
+            'event_id' => $event->id,
+            'sponsor_id' => $this->sponsor->id,
+            'nominal' => 5000000,
+            'nominal_klaim' => 5000000,
+            'bentuk_dukungan' => 'Dana Tunai',
+            'status' => 'Menunggu Tanggapan',
+            'status_pembayaran' => 'Menunggu Verifikasi',
+            'status_penyaluran' => 'Belum Siap',
+            'bukti_pembayaran' => 'payments/bukti/bukti.jpg',
+            'tanggal_bukti' => now(),
+            'tanggal_pengajuan' => now(),
+        ]);
+        $payment = Payment::create([
+            'commitment_id' => $commitment->id,
+            'bank_account_id' => $this->platformBank->id,
+            'rekening_tujuan' => $this->platformBank->label(),
+            'nama_pengirim' => 'PT Sinar Harapan',
+            'nominal_transfer' => 5000000,
+            'tanggal_transfer' => now()->toDateString(),
+            'bukti_transfer' => 'payments/bukti/bukti.jpg',
+            'status' => 'Menunggu Verifikasi',
+        ]);
+
+        // 1. Admin konfirmasi pembayaran masuk -> terbit Invoice & masuk antrean penyaluran
+        $this->actingAs($this->adminUser)
+            ->post(route('admin.pembayaran.verifikasi', $payment), [
+                'status' => 'Disetujui',
                 'nominal_tervalidasi' => 5000000,
-                'catatan_organizer' => 'Dana telah masuk ke rekening BCA kami.',
+                'catatan' => 'Dana masuk sesuai mutasi rekening Mandiri Sponsora.',
             ])
             ->assertSessionHas('success');
 
         $fresh = $commitment->fresh();
         $this->assertSame('Diterima', $fresh->status);
         $this->assertSame('Terverifikasi', $fresh->status_pembayaran);
+        $this->assertSame('Menunggu Penyaluran', $fresh->status_penyaluran);
         $this->assertSame(5000000, $fresh->nominal);
-        $this->assertSame(5000000, $fresh->nominal_klaim);
         $this->assertSame(5000000, $fresh->nominal_tervalidasi);
+        $this->assertSame($this->adminUser->id, $fresh->validated_by);
         $this->assertStringStartsWith('INV-SPO-', $fresh->nomor_invoice);
         $this->assertNotNull($fresh->tanggal_validasi);
 
         $this->assertSame(5000000, $event->fresh()->dana_terkumpul);
+        $this->assertSame(5000000, $event->fresh()->dana_terverifikasi);
         $this->assertSame(1, $event->fresh()->mitra_count);
 
         $this->assertDatabaseHas('notifications', [
             'user_id' => $this->sponsorUser->id,
             'url' => route('sponsor.inbox.show', $commitment),
         ]);
-    }
-
-    public function test_organizer_adjusts_fraudulent_nominal_and_invoice_uses_validated_nominal(): void
-    {
-        $event = $this->createVerifiedEvent();
-
-        // Kasus 1: Sponsor klaim Rp 10.000.000 padahal mutasi hanya Rp 500.000
-        $c1 = Commitment::create([
-            'event_id' => $event->id,
-            'sponsor_id' => $this->sponsor->id,
-            'nominal' => 10000000,
-            'nominal_klaim' => 10000000,
-            'bentuk_dukungan' => 'Dana Tunai',
-            'status' => 'Menunggu Tanggapan',
-            'status_pembayaran' => 'Menunggu Verifikasi',
-            'bukti_pembayaran' => 'pembayaran/curang.jpg',
-            'tanggal_bukti' => now(),
-            'tanggal_pengajuan' => now(),
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->organizerUser->id,
+            'url' => route('organizer.komitmen'),
         ]);
 
-        $this->actingAs($this->organizerUser)
-            ->post(route('organizer.komitmen.validasi', $c1), [
-                'nominal_tervalidasi' => 500000,
-                'catatan_organizer' => 'Mutasi masuk hanya Rp 500.000',
+        // 2. Admin salurkan dana ke rekening/QRIS Organizer beserta bukti penyaluran
+        $this->actingAs($this->adminUser)
+            ->post(route('admin.pembayaran.salurkan', $payment), [
+                'tanggal_penyaluran' => now()->toDateString(),
+                'bukti_penyaluran' => UploadedFile::fake()->image('bukti-salur-organizer.jpg'),
+                'catatan_penyaluran' => 'Ditransfer ke BCA Organizer sesuai pengajuan.',
             ])
             ->assertSessionHas('success');
 
-        $c1->refresh();
-        $this->assertSame(10000000, $c1->nominal_klaim);
-        $this->assertSame(500000, $c1->nominal_tervalidasi);
-        $this->assertSame(500000, $c1->nominal);
-        $this->assertSame(500000, $event->fresh()->dana_terkumpul);
-        $this->assertSame(1, $event->fresh()->mitra_count);
+        $disbursed = $commitment->fresh();
+        $this->assertSame('Disalurkan', $disbursed->status_penyaluran);
+        $this->assertSame(5000000, $disbursed->nominal_disalurkan);
+        $this->assertSame($this->adminUser->id, $disbursed->disalurkan_oleh);
+        $this->assertNotNull($disbursed->tanggal_penyaluran);
+        $this->assertStringContainsString('9192939495', $disbursed->rekening_penyaluran);
+        Storage::disk('local')->assertExists($disbursed->bukti_penyaluran);
 
-        // Kasus 2: Bukti fiktif -> Organizer validasi Rp 0 (tanpa status Ditolak)
-        $sponsor2User = User::factory()->create(['role' => 'sponsor', 'status_verifikasi' => 'Disetujui']);
-        $sponsor2 = SponsorProfile::create([
-            'user_id' => $sponsor2User->id,
-            'nama_perusahaan' => 'PT Fiktif Jaya',
-            'kontak' => '0899999999',
-        ]);
-        $c2 = Commitment::create([
-            'event_id' => $event->id,
-            'sponsor_id' => $sponsor2->id,
-            'nominal' => 7000000,
-            'nominal_klaim' => 7000000,
-            'bentuk_dukungan' => 'Dana Tunai',
-            'status' => 'Menunggu Tanggapan',
-            'status_pembayaran' => 'Menunggu Verifikasi',
-            'bukti_pembayaran' => 'pembayaran/fiktif.jpg',
-            'tanggal_bukti' => now(),
-            'tanggal_pengajuan' => now(),
-        ]);
+        // Organizer dapat melihat status Disalurkan & membuka bukti penyaluran privat
+        $this->actingAs($this->organizerUser)
+            ->get(route('organizer.komitmen'))
+            ->assertOk()
+            ->assertSee('Disalurkan')
+            ->assertSee('Lihat bukti penyaluran');
 
         $this->actingAs($this->organizerUser)
-            ->post(route('organizer.komitmen.validasi', $c2), [
-                'nominal_tervalidasi' => 0,
-                'catatan_organizer' => 'Dana tidak ditemukan di mutasi rekening.',
-            ])
-            ->assertSessionHas('success');
+            ->get(route('files.show', ['penyaluran', $disbursed->id]))
+            ->assertOk();
 
-        $c2->refresh();
-        $this->assertSame(0, $c2->nominal);
-        $this->assertSame(0, $c2->nominal_tervalidasi);
-        $this->assertSame('Terverifikasi', $c2->status_pembayaran);
-        $this->assertSame(500000, $event->fresh()->dana_terkumpul);
-        $this->assertSame(1, $event->fresh()->mitra_count);
+        // Tidak boleh menyalurkan ulang untuk transaksi yang sama
+        $this->actingAs($this->adminUser)
+            ->post(route('admin.pembayaran.salurkan', $payment), [
+                'tanggal_penyaluran' => now()->toDateString(),
+                'bukti_penyaluran' => UploadedFile::fake()->image('ulang.jpg'),
+            ])
+            ->assertForbidden();
     }
 
-    public function test_sponsor_can_view_inbox_and_download_valid_pdf_invoice_while_others_are_forbidden(): void
+    public function test_admin_adjusts_nominal_and_invoice_reflects_admin_verification_without_leaking_organizer_bank(): void
     {
         $event = $this->createVerifiedEvent();
         $commitment = Commitment::create([
@@ -317,28 +350,38 @@ class DirectDonationInvoiceTest extends TestCase
             'bentuk_dukungan' => 'Dana Tunai',
             'status' => 'Menunggu Tanggapan',
             'status_pembayaran' => 'Menunggu Verifikasi',
-            'bukti_pembayaran' => 'pembayaran/tf.jpg',
+            'bukti_pembayaran' => 'payments/bukti/tf.jpg',
             'tanggal_bukti' => now(),
             'tanggal_pengajuan' => now(),
         ]);
+        $payment = Payment::create([
+            'commitment_id' => $commitment->id,
+            'bank_account_id' => $this->platformBank->id,
+            'rekening_tujuan' => $this->platformBank->label(),
+            'nama_pengirim' => 'PT Sinar Harapan',
+            'nominal_transfer' => 10000000,
+            'tanggal_transfer' => now()->toDateString(),
+            'bukti_transfer' => 'payments/bukti/tf.jpg',
+            'status' => 'Menunggu Verifikasi',
+        ]);
 
-        $this->actingAs($this->organizerUser)
-            ->post(route('organizer.komitmen.validasi', $commitment), [
+        // Admin menyesuaikan nominal sesuai mutasi aktual Rp 500.000
+        $this->actingAs($this->adminUser)
+            ->post(route('admin.pembayaran.verifikasi', $payment), [
+                'status' => 'Disetujui',
                 'nominal_tervalidasi' => 500000,
-                'catatan_organizer' => 'Disesuaikan dengan mutasi bank.',
+                'catatan' => 'Mutasi rekening Sponsora hanya menerima Rp 500.000.',
             ])
             ->assertSessionHas('success');
 
-        // Tidak boleh validasi ulang
-        $this->actingAs($this->organizerUser)
-            ->post(route('organizer.komitmen.validasi', $commitment), [
-                'nominal_tervalidasi' => 1000000,
-            ])
-            ->assertForbidden();
-
         $commitment->refresh();
+        $this->assertSame(10000000, $commitment->nominal_klaim);
+        $this->assertSame(500000, $commitment->nominal_tervalidasi);
+        $this->assertSame(500000, $commitment->nominal);
+        $this->assertSame(500000, $event->fresh()->dana_terkumpul);
+        $this->assertSame(500000, $event->fresh()->dana_terverifikasi);
 
-        // Sponsor pemilik bisa buka Inbox & detail pesan Invoice
+        // Sponsor melihat Inbox & Detail Invoice: tampil rekening Platform Sponsora, tidak bocorkan rekening Organizer
         $this->actingAs($this->sponsorUser)
             ->get(route('sponsor.inbox'))
             ->assertOk()
@@ -350,9 +393,10 @@ class DirectDonationInvoiceTest extends TestCase
             ->assertOk()
             ->assertSee($commitment->nomor_invoice)
             ->assertSee('Rp 500.000')
-            ->assertSee('Disesuaikan dengan mutasi bank.');
+            ->assertSee('Mutasi rekening Sponsora hanya menerima Rp 500.000.')
+            ->assertSee('777888999000')
+            ->assertDontSee('9192939495');
 
-        // Sponsor pemilik bisa download PDF Invoice yang valid
         $pdfRes = $this->actingAs($this->sponsorUser)
             ->get(route('sponsor.inbox.download', $commitment));
 
@@ -362,8 +406,10 @@ class DirectDonationInvoiceTest extends TestCase
         $this->assertStringStartsWith('%PDF-1.4', $body);
         $this->assertStringContainsString($commitment->nomor_invoice, $body);
         $this->assertStringContainsString('Rp 500.000', $body);
+        $this->assertStringContainsString('777888999000', $body);
+        $this->assertStringNotContainsString('9192939495', $body);
 
-        // Sponsor lain & Organizer lain dilarang akses
+        // Sponsor lain & Organizer dilarang mengunduh invoice milik Sponsor A
         $otherSponsor = User::factory()->create(['role' => 'sponsor', 'status_verifikasi' => 'Disetujui']);
         SponsorProfile::create([
             'user_id' => $otherSponsor->id,

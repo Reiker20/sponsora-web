@@ -35,12 +35,18 @@ class FileController extends Controller
             abort_unless($u->isAdmin() || ($u->isSponsor() && $u->sponsorProfile?->id === $payment->commitment->sponsor_id), 403);
             $path = $payment->bukti_transfer;
         } elseif ($jenis === 'pembayaran') {
-            $commitment = Commitment::with(['event.organizer', 'sponsor'])->findOrFail($id);
+            $commitment = Commitment::with('sponsor')->findOrFail($id);
             $ok = $u->isAdmin()
-                || ($u->isOrganizer() && $commitment->event->organizer->user_id === $u->id)
                 || ($u->isSponsor() && $commitment->sponsor->user_id === $u->id);
             abort_unless($ok, 403);
             $path = $commitment->bukti_pembayaran;
+        } elseif ($jenis === 'penyaluran') {
+            $commitment = Commitment::with(['event.organizer', 'sponsor'])->findOrFail($id);
+            $ok = $u->isAdmin()
+                || ($u->isOrganizer() && $commitment->event->organizer->user_id === $u->id)
+                || ($u->isSponsor() && $commitment->sponsor->user_id === $u->id && $commitment->nominal > 0);
+            abort_unless($ok, 403);
+            $path = $commitment->bukti_penyaluran;
         }
 
         // abort_unless($path && Storage::disk('local')->exists($path), 404);

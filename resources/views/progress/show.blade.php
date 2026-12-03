@@ -69,7 +69,7 @@
       </thead>
       <tbody class="divide-y divide-gray-100">
         @forelse($rows as $r)
-          @php $langkah = [['Bukti', $r->langkah['bukti']], ['Validasi', $r->langkah['validasi']], ['Invoice', $r->langkah['invoice']]]; @endphp
+          @php $langkah = [['Bukti', $r->langkah['bukti']], ['Verifikasi Admin', $r->langkah['validasi']], ['Invoice', $r->langkah['invoice']], ['Disalurkan', $r->langkah['penyaluran']]]; @endphp
           <tr class="{{ $r->milik_saya ? 'bg-lime/10' : '' }}">
             <td class="td font-medium">{{ $r->nama }}@if($r->milik_saya) <span class="ml-1 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold text-brand">Anda</span>@endif</td>
             <td class="td">
@@ -80,7 +80,7 @@
               </div>
             </td>
             @if($isStaff)
-              <td class="td text-right">Rp {{ number_format($r->klaim, 0, ',', '.') }}@if($r->disesuaikan)<p class="text-[10px] text-amber-600">disesuaikan Organizer</p>@endif</td>
+              <td class="td text-right">Rp {{ number_format($r->klaim, 0, ',', '.') }}@if($r->disesuaikan)<p class="text-[10px] text-amber-600">disesuaikan Admin</p>@endif</td>
             @endif
             <td class="td text-right font-semibold">{{ $r->valid > 0 ? 'Rp '.number_format($r->valid, 0, ',', '.') : '—' }}</td>
             <td class="td text-right">{{ $r->valid > 0 ? $r->porsi.'%' : '—' }}</td>

@@ -21,6 +21,7 @@ class PaymentUploadTest extends TestCase
 
     private User $sponsorUser;
     private SponsorProfile $sponsor;
+    private User $orgUser;
     private Event $event;
     private BankAccount $bank;
 
@@ -32,8 +33,8 @@ class PaymentUploadTest extends TestCase
         $this->sponsorUser = User::factory()->create(['role' => 'sponsor', 'status_verifikasi' => 'Disetujui']);
         $this->sponsor = SponsorProfile::create(['user_id' => $this->sponsorUser->id, 'nama_perusahaan' => 'PT Satu', 'kontak' => '0811']);
 
-        $orgUser = User::factory()->create(['role' => 'organizer', 'status_verifikasi' => 'Disetujui']);
-        $org = OrganizerProfile::create(['user_id' => $orgUser->id, 'nama_organisasi' => 'Komunitas A', 'jenis' => 'Komunitas', 'kontak' => '0822']);
+        $this->orgUser = User::factory()->create(['role' => 'organizer', 'status_verifikasi' => 'Disetujui']);
+        $org = OrganizerProfile::create(['user_id' => $this->orgUser->id, 'nama_organisasi' => 'Komunitas A', 'jenis' => 'Komunitas', 'kontak' => '0822']);
         $cat = Category::create(['nama_kategori' => 'Lingkungan']);
 
         $this->event = Event::create([
@@ -43,11 +44,16 @@ class PaymentUploadTest extends TestCase
         $this->bank = BankAccount::create(['nama_bank' => 'BCA', 'nomor_rekening' => '1234567890', 'atas_nama' => 'Sponsora', 'is_active' => true]);
     }
 
-    private function commitment(string $status = 'Diterima', ?SponsorProfile $sponsor = null): Commitment
+    private function commitment(string $status = 'Menunggu Tanggapan', ?SponsorProfile $sponsor = null, string $statusPembayaran = 'Belum Dibayar'): Commitment
     {
         return Commitment::create([
-            'event_id' => $this->event->id, 'sponsor_id' => ($sponsor ?? $this->sponsor)->id,
-            'nominal' => 5000000, 'bentuk_dukungan' => 'Dana Tunai', 'status' => $status,
+            'event_id' => $this->event->id,
+            'sponsor_id' => ($sponsor ?? $this->sponsor)->id,
+            'nominal' => 5000000,
+            'nominal_klaim' => 5000000,
+            'bentuk_dukungan' => 'Dana Tunai',
+            'status' => $status,
+            'status_pembayaran' => $statusPembayaran,
         ]);
     }
 
@@ -71,24 +77,37 @@ class PaymentUploadTest extends TestCase
             ->assertOk()->assertSee('1234567890')->assertDontSee('555000');
     }
 
-    public function test_sponsor_can_upload_proof_after_commitment_accepted(): void
+    public function test_sponsor_can_reupload_proof_after_rejection_while_waiting_verification(): void
     {
-        $c = $this->commitment();
+        $c = $this->commitment('Menunggu Tanggapan', null, 'Ditolak');
+        Payment::create([
+            'commitment_id' => $c->id,
+            'bank_account_id' => $this->bank->id,
+            'rekening_tujuan' => $this->bank->label(),
+            'nama_pengirim' => 'PT Satu',
+            'nominal_transfer' => 5000000,
+            'tanggal_transfer' => now()->toDateString(),
+            'bukti_transfer' => 'payments/bukti/lama.jpg',
+            'status' => 'Ditolak',
+            'catatan_admin' => 'Foto buram',
+        ]);
 
         $this->actingAs($this->sponsorUser)->post(route('sponsor.pembayaran.store', $c), $this->payload())
             ->assertRedirect(route('sponsor.pembayaran', $c));
 
-        $p = Payment::first();
+        $p = Payment::latest('id')->first();
         $this->assertSame('Menunggu Verifikasi', $p->status);
+        $this->assertSame('Menunggu Verifikasi', $c->fresh()->status_pembayaran);
         Storage::disk('local')->assertExists($p->bukti_transfer);
     }
 
-    public function test_cannot_upload_if_commitment_not_accepted(): void
+    public function test_cannot_upload_after_verified_and_invoiced(): void
     {
-        $c = $this->commitment('Menunggu Tanggapan');
+        $c = $this->commitment('Diterima', null, 'Terverifikasi');
+        $c->update(['nomor_invoice' => 'INV-SPO-20261203-0001', 'tanggal_validasi' => now()]);
 
         $this->actingAs($this->sponsorUser)->post(route('sponsor.pembayaran.store', $c), $this->payload())
-            ->assertSessionHas('error');
+            ->assertForbidden();
         $this->assertSame(0, Payment::count());
     }
 
@@ -121,13 +140,16 @@ class PaymentUploadTest extends TestCase
         $this->actingAs($otherUser)->post(route('sponsor.pembayaran.store', $c), $this->payload())->assertForbidden();
     }
 
-    public function test_proof_file_is_private(): void
+    public function test_proof_file_is_private_to_admin_and_owner_sponsor_only(): void
     {
         $c = $this->commitment();
         $this->actingAs($this->sponsorUser)->post(route('sponsor.pembayaran.store', $c), $this->payload());
         $p = Payment::first();
 
+        $admin = User::factory()->create(['role' => 'admin', 'status_verifikasi' => 'Disetujui']);
         $this->actingAs($this->sponsorUser)->get($p->buktiUrl())->assertOk();
+        $this->actingAs($admin)->get($p->buktiUrl())->assertOk();
+        $this->actingAs($this->orgUser)->get($p->buktiUrl())->assertForbidden();
 
         $otherUser = User::factory()->create(['role' => 'sponsor', 'status_verifikasi' => 'Disetujui']);
         SponsorProfile::create(['user_id' => $otherUser->id, 'nama_perusahaan' => 'PT Dua', 'kontak' => '0833']);
