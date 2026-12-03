@@ -115,7 +115,7 @@
 
               return [
                   'uraian' => $item['uraian'] ?? '',
-                  'nominal' => $item['nominal'] ?? '',
+                  'nominal' => \App\Support\Money::input($item['nominal'] ?? ''),
                   'bukti_lama' => $item['bukti_lama'] ?? null,
                   'id' => $itemId,
                   'admin_status' => $existingItem?->status_admin,
@@ -177,13 +177,13 @@
           || row.admin_status === 'Kurang Bukti';
       },
       totalPengeluaran() {
-        return this.rows.reduce((acc, row) => acc + (parseInt(row.nominal) || 0), 0);
+        return this.rows.reduce((acc, row) => acc + Money.parse(row.nominal), 0);
       },
       sisaDana() {
         return this.danaMasuk - this.totalPengeluaran();
       },
       formatRupiah(num) {
-        return 'Rp ' + (num || 0).toLocaleString('id-ID');
+        return Money.rupiah(num);
       }
     }">
       {{-- 3 Kartu Ringkasan Realokasi Dana --}}
@@ -304,8 +304,8 @@
                     {{-- Nominal --}}
                     <div class="sm:col-span-3">
                       <label class="label">Nominal Aktual (Rp) *</label>
-                      <input type="number" :name="'items[' + idx + '][nominal]'" x-model="row.nominal" required min="0"
-                             placeholder="Contoh: 1500000" class="input">
+                      <input type="text" inputmode="decimal" data-money autocomplete="off" :name="'items[' + idx + '][nominal]'" x-model="row.nominal" required
+                             placeholder="Contoh: 1.500.000 atau 1.500.000,50" class="input">
                     </div>
 
                     {{-- Unggah Bukti Nota / Foto --}}

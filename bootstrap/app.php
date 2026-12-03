@@ -20,6 +20,14 @@ return Application::configure(basePath: dirname(__DIR__))
             users: fn ($request) => $request->user()?->dashboardUrl() ?? route('home'),
         );
     })
+    ->withMiddleware(function (Middleware $middleware): void {
+    $middleware->web(append: [\App\Http\Middleware\NormalizeMoneyInput::class]);
+
+    $middleware->alias([
+        'role' => \App\Http\Middleware\RoleMiddleware::class,
+    ]);
+    })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
     })->create();
+    

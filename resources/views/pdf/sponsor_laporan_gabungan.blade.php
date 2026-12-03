@@ -1,5 +1,5 @@
 @php
-  $rp = fn (int|float $nominal): string => 'Rp ' . number_format((float) $nominal, 0, ',', '.');
+  $rp = fn (int|float $nominal): string => 'Rp ' . \App\Support\Money::number((float) $nominal);
   $badgeClass = function (?string $status): string {
       return match ($status) {
           'Diterima', 'Valid', 'Surplus', 'Seimbang' => 'badge-success',

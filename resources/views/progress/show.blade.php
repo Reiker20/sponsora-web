@@ -25,10 +25,10 @@
 
 {{-- Angka ringkas --}}
 <div class="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
-  <x-stat label="Target Dana" :value="'Rp '.number_format($target, 0, ',', '.')"/>
-  <x-stat label="Dana Tervalidasi" :value="'Rp '.number_format($totalMasuk, 0, ',', '.')" :sub="$persen.'% dari target'"/>
-  <x-stat label="Menunggu Validasi" :value="'Rp '.number_format($totalMenunggu, 0, ',', '.')" sub="Bukti transfer belum divalidasi"/>
-  <x-stat label="Sponsor Pendana" :value="$pendana->count().' sponsor'" :sub="'Sisa kebutuhan Rp '.number_format($kebutuhan, 0, ',', '.')"/>
+  <x-stat label="Target Dana" :value="'Rp '.\App\Support\Money::number($target)"/>
+  <x-stat label="Dana Tervalidasi" :value="'Rp '.\App\Support\Money::number($totalMasuk)" :sub="$persen.'% dari target'"/>
+  <x-stat label="Menunggu Validasi" :value="'Rp '.\App\Support\Money::number($totalMenunggu)" sub="Bukti transfer belum divalidasi"/>
+  <x-stat label="Sponsor Pendana" :value="$pendana->count().' sponsor'" :sub="'Sisa kebutuhan Rp '.\App\Support\Money::number($kebutuhan)"/>
 </div>
 
 {{-- Kontribusi per sponsor --}}
@@ -45,7 +45,7 @@
   </div>
   <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-600">
     @forelse($pendana as $i => $r)
-      <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full {{ $palet[$i % count($palet)] }}"></span>{{ $r->nama }} · Rp {{ number_format($r->valid, 0, ',', '.') }}</span>
+      <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full {{ $palet[$i % count($palet)] }}"></span>{{ $r->nama }} · Rp {{ \App\Support\Money::number($r->valid) }}</span>
     @empty
       <span class="text-gray-400">Belum ada dana yang tervalidasi.</span>
     @endforelse
@@ -80,9 +80,9 @@
               </div>
             </td>
             @if($isStaff)
-              <td class="td text-right">Rp {{ number_format($r->klaim, 0, ',', '.') }}@if($r->disesuaikan)<p class="text-[10px] text-amber-600">disesuaikan Admin</p>@endif</td>
+              <td class="td text-right">Rp {{ \App\Support\Money::number($r->klaim) }}@if($r->disesuaikan)<p class="text-[10px] text-amber-600">disesuaikan Admin</p>@endif</td>
             @endif
-            <td class="td text-right font-semibold">{{ $r->valid > 0 ? 'Rp '.number_format($r->valid, 0, ',', '.') : '—' }}</td>
+            <td class="td text-right font-semibold">{{ $r->valid > 0 ? 'Rp '.\App\Support\Money::number($r->valid) : '—' }}</td>
             <td class="td text-right">{{ $r->valid > 0 ? $r->porsi.'%' : '—' }}</td>
             <td class="td"><x-badge :s="$r->status_dana"/></td>
             <td class="td text-xs">{{ $r->nomor_invoice ?? '—' }}</td>
@@ -95,9 +95,9 @@
         <tfoot class="bg-gray-50 text-sm font-semibold">
           <tr>
             <td class="td" colspan="{{ $isStaff ? 3 : 2 }}">Total dana tervalidasi</td>
-            <td class="td text-right">Rp {{ number_format($totalMasuk, 0, ',', '.') }}</td>
+            <td class="td text-right">Rp {{ \App\Support\Money::number($totalMasuk) }}</td>
             <td class="td text-right">{{ $persen }}%</td>
-            <td class="td" colspan="2">dari target Rp {{ number_format($target, 0, ',', '.') }}</td>
+            <td class="td" colspan="2">dari target Rp {{ \App\Support\Money::number($target) }}</td>
           </tr>
         </tfoot>
       @endif
@@ -178,11 +178,11 @@
   <div class="card mt-4">
     <h3 class="font-semibold">Aliran Dana Keluar</h3>
     <div class="mt-3 grid gap-4 text-sm sm:grid-cols-3">
-      <div><p class="text-xs text-gray-500">Dana masuk (tervalidasi)</p><p class="text-lg font-bold text-brand">Rp {{ number_format($totalMasuk, 0, ',', '.') }}</p></div>
-      <div><p class="text-xs text-gray-500">Pengeluaran dilaporkan</p><p class="text-lg font-bold">Rp {{ number_format($pengeluaran, 0, ',', '.') }}</p></div>
+      <div><p class="text-xs text-gray-500">Dana masuk (tervalidasi)</p><p class="text-lg font-bold text-brand">Rp {{ \App\Support\Money::number($totalMasuk) }}</p></div>
+      <div><p class="text-xs text-gray-500">Pengeluaran dilaporkan</p><p class="text-lg font-bold">Rp {{ \App\Support\Money::number($pengeluaran) }}</p></div>
       <div>
         <p class="text-xs text-gray-500">Sisa dana</p>
-        <p class="text-lg font-bold {{ $sisaDana < 0 ? 'text-red-600' : 'text-emerald-700' }}">Rp {{ number_format($sisaDana, 0, ',', '.') }}</p>
+        <p class="text-lg font-bold {{ $sisaDana < 0 ? 'text-red-600' : 'text-emerald-700' }}">Rp {{ \App\Support\Money::number($sisaDana) }}</p>
         <p class="text-xs text-gray-500">{{ $sisaDana > 0 ? 'Surplus' : ($sisaDana < 0 ? 'Defisit' : 'Seimbang') }}</p>
       </div>
     </div>

@@ -17,10 +17,10 @@ class Commitment extends Model
     ];
 
     protected $casts = [
-        'nominal' => 'integer',
-        'nominal_klaim' => 'integer',
-        'nominal_tervalidasi' => 'integer',
-        'nominal_disalurkan' => 'integer',
+        'nominal' => 'decimal:2',
+        'nominal_klaim' => 'decimal:2',
+        'nominal_tervalidasi' => 'decimal:2',
+        'nominal_disalurkan' => 'decimal:2',
         'tanggal_pengajuan' => 'datetime',
         'tanggal_bukti' => 'datetime',
         'tanggal_validasi' => 'datetime',
@@ -69,6 +69,6 @@ class Commitment extends Model
     {
         return $this->nominal_klaim !== null
             && $this->nominal_tervalidasi !== null
-            && $this->nominal_klaim !== $this->nominal_tervalidasi;
+            && ! \App\Support\Money::equals($this->nominal_klaim, $this->nominal_tervalidasi);
     }
 }

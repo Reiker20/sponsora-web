@@ -107,7 +107,10 @@
           <select name="bank_account_id" required class="input">@foreach($accounts as $a)<option value="{{ $a->id }}" @selected(old('bank_account_id') == $a->id)>{{ $a->label() }}</option>@endforeach</select></div>
         <div><label class="label">Nama pengirim (sesuai rekening Anda)</label><input name="nama_pengirim" value="{{ old('nama_pengirim', auth()->user()->displayName()) }}" required maxlength="100" class="input"></div>
         <div class="grid gap-3 sm:grid-cols-2">
-          <div><label class="label">Nominal transfer (Rp)</label><input type="number" name="nominal_transfer" value="{{ old('nominal_transfer', $commitment->nominal) }}" min="1" required class="input"></div>
+          <div>
+              <label class="label">Nominal transfer (Rp)</label>
+              <input type="text" inputmode="decimal" data-money autocomplete="off" name="nominal_transfer" value="{{ \App\Support\Money::input(old('nominal_transfer', $commitment->nominal)) }}" required class="input">
+          </div>
           <div><label class="label">Tanggal transfer</label><input type="date" name="tanggal_transfer" value="{{ old('tanggal_transfer', now()->toDateString()) }}" max="{{ now()->toDateString() }}" required class="input"></div>
         </div>
         <div><label class="label">Bukti transfer (JPG/PNG/PDF, maks 5 MB)</label><input type="file" name="bukti_transfer" accept=".jpg,.jpeg,.png,.pdf" required class="input"></div>

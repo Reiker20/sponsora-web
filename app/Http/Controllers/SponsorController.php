@@ -120,7 +120,7 @@ class SponsorController extends Controller
             'bank_account_id' => 'required|exists:bank_accounts,id',
             'nama_pengirim' => 'nullable|string|max:100',
             'tanggal_transfer' => 'nullable|date|before_or_equal:today',
-            'nominal' => 'required|integer|min:10000|max:100000000000',
+            'nominal' => 'required|numeric|min:10000|max:100000000000',
             'bentuk_dukungan' => 'nullable|string|max:60',
             'catatan' => 'nullable|string|max:500',
             'bukti_pembayaran' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',

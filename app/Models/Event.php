@@ -15,7 +15,10 @@ class Event extends Model
     ];
 
     protected $casts = [
-        'tanggal_pelaksanaan' => 'date', 'tanggal_selesai' => 'date', 'batas_laporan' => 'date', 'target_dana' => 'integer',
+        'tanggal_pelaksanaan' => 'date', 
+        'tanggal_selesai' => 'date', 
+        'batas_laporan' => 'date', 
+        'target_dana' => 'decimal:2',
     ];
 
     public function organizer()     { return $this->belongsTo(OrganizerProfile::class, 'organizer_id'); }
@@ -34,15 +37,15 @@ class Event extends Model
                 ->withCount(['commitments as mitra_count' => fn ($c) => $c->where('status', 'Diterima')->where('nominal', '>', 0)]);
     }
 
-    public function getDanaTerkumpulAttribute(): int
+    public function getDanaTerkumpulAttribute(): float
     {
-        return (int) ($this->attributes['dana_sum'] ?? $this->commitments()->where('status', 'Diterima')->sum('nominal'));
+        return (float) ($this->attributes['dana_sum'] ?? $this->commitments()->where('status', 'Diterima')->sum('nominal'));
     }
 
     /** Dana yang sudah dicek Admin (bukti transfer Terverifikasi). */
-    public function getDanaTerverifikasiAttribute(): int
+    public function getDanaTerverifikasiAttribute(): float
     {
-        return (int) Payment::where('status', 'Terverifikasi')
+        return (float) Payment::where('status', 'Terverifikasi')
             ->whereHas('commitment', fn ($q) => $q->where('event_id', $this->id))
             ->get()
             ->sum(fn (Payment $p) => $p->effectiveNominal());
@@ -55,7 +58,8 @@ class Event extends Model
 
     public function getProgressAttribute(): int
     {
-        return $this->target_dana > 0 ? min(100, (int) round($this->dana_terkumpul / $this->target_dana * 100)) : 0;
+        return $this->target_dana > 0 ? min(100, (int) round((float) $this->dana_terkumpul / (float) $this->target_dana * 100)) : 0;
+        // return $this->target_dana > 0 ? min(100, (int) round($this->dana_terkumpul / $this->target_dana * 100)) : 0;
     }
 
     public function getSisaHariAttribute(): int

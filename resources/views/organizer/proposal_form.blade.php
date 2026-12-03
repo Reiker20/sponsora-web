@@ -115,7 +115,7 @@
     <div class="card space-y-4">
       <div>
         <label class="label">Kebutuhan dana (Rp) *</label>
-        <input type="number" min="100000" step="1000" name="target_dana" value="{{ old('target_dana', $event->target_dana) }}" required class="input" placeholder="mis. 50000000">
+        <input type="text" inputmode="decimal" data-money autocomplete="off" name="target_dana" value="{{ \App\Support\Money::input(old('target_dana', $event->target_dana)) }}" required class="input" placeholder="mis. 50.000.000 atau 50.000.000,50">
         @error('target_dana') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
       </div>
 

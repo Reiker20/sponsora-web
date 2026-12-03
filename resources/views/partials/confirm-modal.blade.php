@@ -16,9 +16,10 @@
   pendingSubmitter: null,
 
   formatRupiah(val) {
-    const num = Number(val);
-    if (!Number.isFinite(num) || val === '' || val === null) return '';
-    return 'Rp ' + Math.round(num).toLocaleString('id-ID');
+    if (val === '' || val === null || val === undefined) return '';
+    const num = window.Money ? window.Money.parse(val) : Number(val);
+    if (!Number.isFinite(num)) return '';
+    return window.Money ? window.Money.rupiah(num) : 'Rp ' + num.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   },
 
   openFromEvent(detail) {

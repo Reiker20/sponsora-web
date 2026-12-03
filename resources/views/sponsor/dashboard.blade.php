@@ -28,7 +28,7 @@
     <x-stat label="Komitmen Diajukan" :value="$stats['total']"/>
     <x-stat label="Diterima" :value="$stats['diterima']"/>
     <x-stat label="Masih Berjalan" :value="$stats['berjalan']"/>
-    <x-stat label="Total Dana Diterima" :value="'Rp '.number_format($stats['dana'],0,',','.')"/>
+    <x-stat label="Total Dana Diterima" :value="'Rp '.\App\Support\Money::number($stats['dana'])"/>
 </div>
 
 <div class="mb-3 mt-8 flex items-center justify-between">

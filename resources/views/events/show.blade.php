@@ -46,8 +46,9 @@
           <a href="{{ route('progress.show', $event) }}" class="mt-4 block rounded-xl border border-brand/20 bg-brand-50 px-4 py-2.5 text-center text-sm font-semibold text-brand transition hover:bg-brand hover:text-white">Lihat Progres Dana &amp; Laporan →</a>
         @endif
 
+        {{-- ===== finish   ===== --}}
         <div class="mt-5 border-t border-gray-100 pt-5">
-        {{-- ===== SPONSOR: Checkout Escrow ke Rekening / QRIS Admin Sponsora ===== --}}
+          {{-- ===== SPONSOR: Checkout Escrow ke Rekening / QRIS Admin Sponsora ===== --}}
         @if($u?->isSponsor())
           @if($myCommitment && in_array($myCommitment->status, ['Menunggu Tanggapan','Diterima']))
             <div class="rounded-xl bg-brand-50 p-4 text-center text-sm space-y-2">
@@ -100,7 +101,8 @@
             <div x-data="{
               open: {{ ($sukses || $errors->any()) ? 'true' : 'false' }},
               step: {{ $sukses ? 3 : 1 }},
-              nominal: '{{ old('nominal', '') }}',
+              {{-- nominal: '{{ old('nominal', '') }}', --}}
+              nominal: '{{ \App\Support\Money::input(old('nominal', '')) }}',
               bentuk: '{{ old('bentuk_dukungan', 'Dana Tunai') }}',
               bankId: '{{ $defaultBankId }}',
               buktiNama: '',
@@ -255,20 +257,34 @@
                               </div>
                             </div>
 
-                            <div><label class="label">Nominal donasi yang ditransfer (Rp) *</label><input type="number" name="nominal" x-model="nominal" min="10000" step="1" required class="input" placeholder="mis. 5000000"></div>
+                            {{-- <div><label class="label">Nominal donasi yang ditransfer (Rp) *</label><input type="number" name="nominal" x-model="nominal" min="10000" step="1" required class="input" placeholder="mis. 5000000"></div> --}}
+                            <div>
+                                <label class="label">Nominal donasi yang ditransfer (Rp) *</label>
+                                <input
+                                    type="text"
+                                    inputmode="decimal"
+                                    data-money
+                                    autocomplete="off"
+                                    name="nominal"
+                                    x-model="nominal"
+                                    required
+                                    class="input"
+                                    placeholder="mis. 5.000.000 atau 5.000.000,50"
+                                >
+                            </div>
                             <div><label class="label">Unggah bukti transfer (JPG/PNG/PDF, maks 5 MB) *</label><input type="file" name="bukti_pembayaran" accept=".jpg,.jpeg,.png,.pdf" required @change="buktiNama = $event.target.files[0]?.name || ''" class="input !p-2 text-xs"></div>
                             <div><label class="label">Bentuk dukungan</label><select name="bentuk_dukungan" x-model="bentuk" class="input"><option>Dana Tunai</option><option>Barang</option><option>Jasa / Layanan</option><option>Lainnya</option></select></div>
                             <div><label class="label">Catatan tambahan (opsional)</label><textarea name="catatan" rows="2" maxlength="500" class="input" placeholder="mis. Transfer atas nama PT ... pukul 14:15">{{ old('catatan') }}</textarea></div>
                             <div class="flex items-center justify-between gap-2 pt-1">
-                              <span class="text-[11px] text-gray-500" x-show="!bankId || !nominal || Number(nominal) < 10000 || !buktiNama">Pilih rekening tujuan, isi nominal (min. Rp 10.000), &amp; unggah bukti transfer.</span>
-                              <button type="button" class="btn btn-primary ml-auto shrink-0" :disabled="!bankId || !nominal || Number(nominal) < 10000 || !buktiNama" @click="step=2">Lanjut →</button>
+                              <span class="text-[11px] text-gray-500" x-show="!bankId || !nominal || Money.parse(nominal) < 10000 || !buktiNama">Pilih rekening tujuan, isi nominal (min. Rp 10.000), &amp; unggah bukti transfer.</span>
+                              <button type="button" class="btn btn-primary ml-auto shrink-0" :disabled="!bankId || !nominal || Money.parse(nominal) < 10000 || !buktiNama" @click="step=2">Lanjut →</button>
                             </div>
                           </div>
                         </div>
 
                         <div x-show="step===2" x-cloak class="space-y-4">
                           <div class="rounded-xl border border-gray-100 p-4 text-sm"><p class="text-xs text-gray-500">Ringkasan klaim donasi via Escrow Sponsora</p>
-                            <p class="mt-1 text-2xl font-bold text-brand" x-text="'Rp ' + Number(nominal||0).toLocaleString('id-ID')"></p><p class="text-gray-600" x-text="bentuk"></p></div>
+                            <p class="mt-1 text-2xl font-bold text-brand" x-text="Money.rupiah(Money.parse(nominal))"></p><p class="text-gray-600" x-text="bentuk"></p></div>
                           <div class="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
                             <b>Admin Sponsora</b> akan memeriksa mutasi pada rekening platform, menerbitkan <b>Invoice resmi ke Inbox Anda</b> jika sudah sesuai, lalu menyalurkan dana kepada <b>{{ $event->organizer->nama_organisasi }}</b>.
                           </div>

@@ -6,9 +6,9 @@
 @section('content')
 <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
   <x-stat label="Menunggu Verifikasi" :value="$stats['menunggu']"/>
-  <x-stat label="Total Dana Terverifikasi" :value="'Rp '.number_format($stats['terverifikasi'],0,',','.')"/>
-  <x-stat label="Perlu Disalurkan" :value="$stats['perlu_disalurkan']" :sub="'Rp '.number_format($stats['nominal_perlu_disalurkan'],0,',','.')"/>
-  <x-stat label="Sudah Disalurkan" :value="'Rp '.number_format($stats['sudah_disalurkan'],0,',','.')"/>
+  <x-stat label="Total Dana Terverifikasi" :value="'Rp '.\App\Support\Money::number($stats['terverifikasi'])"/>
+  <x-stat label="Perlu Disalurkan" :value="$stats['perlu_disalurkan']" :sub="'Rp '.\App\Support\Money::number($stats['nominal_perlu_disalurkan'])"/>
+  <x-stat label="Sudah Disalurkan" :value="'Rp '.\App\Support\Money::number($stats['sudah_disalurkan'])"/>
 </div>
 
 <div class="mb-4 mt-6 flex flex-wrap gap-2 text-xs font-semibold">
@@ -22,7 +22,7 @@
   @php
     $c = $p->commitment;
     $event = $c->event;
-    $selisih = $p->nominal_transfer !== (int) ($c->nominal_klaim ?? $c->nominal);
+    $selisih = ! \App\Support\Money::equals($p->nominal_transfer, $c->nominal_klaim ?? $c->nominal);
   @endphp
   <div class="card" x-data="{tolak:false}">
     <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
@@ -48,7 +48,7 @@
         @if($p->status !== 'Menunggu Verifikasi')
           <p class="mt-2 text-xs text-gray-500">
             Diverifikasi {{ $p->tanggal_verifikasi?->format('d M Y H:i') }} oleh {{ $p->verifier?->name ?? 'Admin' }}
-            @if($p->nominal_tervalidasi !== null && $p->nominal_tervalidasi !== $p->nominal_transfer)
+            @if($p->nominal_tervalidasi !== null && ! \App\Support\Money::equals($p->nominal_tervalidasi, $p->nominal_transfer))
               · Disesuaikan menjadi <b>@rp($p->nominal_tervalidasi)</b>
             @endif
             @if($p->catatan_admin) — “{{ $p->catatan_admin }}”@endif
@@ -79,7 +79,7 @@
           <input type="hidden" name="status" value="Disetujui">
           <div>
             <label class="label">Nominal Terkonfirmasi (Rp) *</label>
-            <input type="number" name="nominal_tervalidasi" min="0" value="{{ old('nominal_tervalidasi', $p->nominal_transfer) }}" required class="input !py-2 text-xs">
+            <input type="text" inputmode="decimal" data-money autocomplete="off" name="nominal_tervalidasi" value="{{ \App\Support\Money::input(old('nominal_tervalidasi', $p->nominal_transfer)) }}" required class="input !py-2 text-xs">
             <p class="mt-1 text-[10px] text-gray-500">Sesuaikan jika mutasi masuk berbeda (isi 0 jika bukti tidak sah).</p>
           </div>
           <div>
