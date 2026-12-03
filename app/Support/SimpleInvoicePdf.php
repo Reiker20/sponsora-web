@@ -25,7 +25,7 @@ class SimpleInvoicePdf
         $klaim = (int) ($commitment->nominal_klaim ?? $commitment->nominal);
         $valid = (int) ($commitment->nominal_tervalidasi ?? $commitment->nominal);
 
-        $formatRp = fn (int $amount): string => 'Rp ' . number_format($amount, 0, ',', '.');
+        $formatRp = fn (int $amount): string => 'Rp ' . \App\Support\Money::number($amount);
 
         $lines = [];
         // Header banner (Brand #17402F)

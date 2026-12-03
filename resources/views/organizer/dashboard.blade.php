@@ -11,7 +11,7 @@
 @endunless
 <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
   <x-stat label="Proposal Aktif" :value="$stats['aktif']"/><x-stat label="Menunggu Verifikasi" :value="$stats['menunggu']"/>
-  <x-stat label="Komitmen Masuk" :value="$stats['komitmen']"/><x-stat label="Dana Terkumpul" :value="'Rp '.number_format($stats['dana'],0,',','.')"/>
+  <x-stat label="Komitmen Masuk" :value="$stats['komitmen']"/><x-stat label="Dana Terkumpul" :value="'Rp '.\App\Support\Money::number($stats['dana'])"/>
 </div>
 <div class="mt-6 grid gap-6 lg:grid-cols-3">
   <div class="card lg:col-span-2"><h2 class="font-semibold">Pendanaan 6 bulan terakhir</h2><div class="mt-4"><x-chart :data="$chart"/></div></div>

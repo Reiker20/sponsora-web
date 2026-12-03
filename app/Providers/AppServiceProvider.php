@@ -14,6 +14,6 @@ class AppServiceProvider extends ServiceProvider
     {
         Paginator::defaultView('pagination::tailwind');
         // @rp($angka) => Rp 1.250.000
-        Blade::directive('rp', fn ($e) => "<?php echo 'Rp '.number_format((float)($e), 0, ',', '.'); ?>");
+        Blade::directive('rp', fn ($e) => "<?php echo \\App\\Support\\Money::format({$e}); ?>");
     }
 }

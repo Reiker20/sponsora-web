@@ -12,7 +12,7 @@
 <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
   <x-stat label="Total Kemitraan" :value="$stats['total']"/>
   <x-stat label="Kemitraan Diterima" :value="$stats['diterima']"/>
-  <x-stat label="Total Dana CSR" :value="'Rp '.number_format($stats['dana'], 0, ',', '.')"/>
+  <x-stat label="Total Dana CSR" :value="'Rp '.\App\Support\Money::number($stats['dana'])"/>
   <x-stat label="Mitra Organizer" :value="$stats['organizer']"/>
 </div>
 

@@ -11,6 +11,7 @@ tailwind.config = { theme: { extend: {
   colors: { brand: { DEFAULT: '#17402F', 700: '#1f5a43', 50: '#edf3ee', 100: '#dce8df' },
             lime: { DEFAULT: '#c6e04a', 300: '#d6ea78' }, cream: '#fafbf6' } } } }
 </script>
+<script src="{{ asset('js/money-input.js') }}"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 <style type="text/tailwindcss">
   @layer components {

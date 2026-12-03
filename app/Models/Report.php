@@ -16,16 +16,26 @@ class Report extends Model
     public function isEditable(): bool { return in_array($this->status, ['Draft', 'Perlu Revisi'], true); }
     public function isSent(): bool     { return $this->status !== 'Draft'; }
 
-    public function totalPengeluaran(): int
+    // public function totalPengeluaran(): int
+    // {
+    //     return (int) ($this->items ? $this->items->sum('nominal') : $this->items()->sum('nominal'));
+    // }
+    public function totalPengeluaran(): float
     {
-        return (int) ($this->items ? $this->items->sum('nominal') : $this->items()->sum('nominal'));
+        return (float) ($this->items ? $this->items->sum('nominal') : $this->items()->sum('nominal'));
     }
 
-    public function sisaDana(): int
+    public function sisaDana(): float
     {
-        $danaMasuk = (int) ($this->event?->dana_terkumpul ?? 0);
+        $danaMasuk = (float) ($this->event?->dana_terkumpul ?? 0);
         return $danaMasuk - $this->totalPengeluaran();
     }
+
+    // public function sisaDana(): int
+    // {
+    //     $danaMasuk = (int) ($this->event?->dana_terkumpul ?? 0);
+    //     return $danaMasuk - $this->totalPengeluaran();
+    // }
 
     public function statusSisaDana(): string
     {

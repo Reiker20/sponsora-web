@@ -14,8 +14,8 @@ class Payment extends Model
 
     protected $casts = [
         'tanggal_transfer' => 'date',
-        'nominal_transfer' => 'integer',
-        'nominal_tervalidasi' => 'integer',
+        'nominal_transfer' => 'decimal:2',
+        'nominal_tervalidasi' => 'decimal:2',
         'tanggal_verifikasi' => 'datetime',
     ];
 
@@ -26,9 +26,9 @@ class Payment extends Model
     public function isPending(): bool  { return $this->status === 'Menunggu Verifikasi'; }
     public function isVerified(): bool { return $this->status === 'Terverifikasi'; }
 
-    public function effectiveNominal(): int
+    public function effectiveNominal(): float
     {
-        return (int) ($this->nominal_tervalidasi ?? $this->nominal_transfer);
+        return (float) ($this->nominal_tervalidasi ?? $this->nominal_transfer);
     }
 
     public function buktiUrl(): string

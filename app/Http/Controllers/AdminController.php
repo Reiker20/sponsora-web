@@ -304,20 +304,20 @@ class AdminController extends Controller
 
         $sponsorIds = $commitments->pluck('sponsor_id')->unique()->values();
         $jumlahSponsor = $sponsorIds->count();
-        $totalKomitmen = (int) $commitments->sum('nominal');
+        $totalKomitmen = (float) $commitments->sum('nominal');
         $totalPengeluaran = $keuangan ? $keuangan->totalPengeluaran() : 0;
 
         // Dana terkonfirmasi: bukti transfer yang diverifikasi Admin (escrow),
         // atau komitmen legacy yang berstatus Terverifikasi.
-        $terkonfirmasi = fn ($c) => ($v = (int) $c->payments->where('status', 'Terverifikasi')->sum(fn ($p) => $p->effectiveNominal())) > 0
+        $terkonfirmasi = fn ($c) => ($v = (float) $c->payments->where('status', 'Terverifikasi')->sum(fn ($p) => $p->effectiveNominal())) > 0
             ? $v
-            : ($c->status_pembayaran === 'Terverifikasi' ? (int) $c->nominal : 0);
+            : ($c->status_pembayaran === 'Terverifikasi' ? (float) $c->nominal : 0);
 
         $sponsorRows = $commitments->groupBy('sponsor_id')->map(function ($group) use (
             $items, $totalKomitmen, $totalPengeluaran, $terkonfirmasi
         ) {
             $sponsor = $group->first()->sponsor;
-            $nominal = (int) $group->sum('nominal');
+            $nominal = (float) $group->sum('nominal');
             $porsi = $totalKomitmen > 0 ? $nominal / $totalKomitmen : 0;
 
             $reviewPerItem = $items->map(fn ($i) => $i->reviews->firstWhere('sponsor_id', $sponsor->id));
@@ -327,8 +327,8 @@ class AdminController extends Controller
                 'bentuk' => $group->pluck('bentuk_dukungan')->unique()->implode(', '),
                 'nominal' => $nominal,
                 'porsi' => round($porsi * 100, 1),
-                'alokasi' => (int) round($totalPengeluaran * $porsi),
-                'terkonfirmasi' => (int) $group->sum($terkonfirmasi),
+                'alokasi' => round($totalPengeluaran * $porsi, 2),
+                'terkonfirmasi' => (float) $group->sum($terkonfirmasi),
                 'item_total' => $items->count(),
                 'item_valid' => $reviewPerItem->filter(fn ($r) => $r?->status === 'Valid')->count(),
                 'item_masalah' => $reviewPerItem->filter(fn ($r) => $r && $r->status !== 'Valid')->count(),
@@ -336,7 +336,7 @@ class AdminController extends Controller
             ];
         })->values();
 
-        $danaTerkonfirmasi = (int) $sponsorRows->sum('terkonfirmasi');
+        $danaTerkonfirmasi = (float) $sponsorRows->sum('terkonfirmasi');
 
         // Status per pos: selisih penilaian antar Sponsor & Sponsor yang belum menilai
         $itemInfo = $items->mapWithKeys(function ($item) use ($jumlahSponsor) {
@@ -378,8 +378,8 @@ class AdminController extends Controller
                 'valid' => $items->where('status_admin', 'Valid')->count(),
                 'bermasalah' => $bermasalah->count(),
                 'belum' => $items->count() - $diperiksa->count(),
-                'nominal_valid' => (int) $items->where('status_admin', 'Valid')->sum('nominal'),
-                'nominal_bermasalah' => (int) $bermasalah->sum('nominal'),
+                'nominal_valid' => (float) $items->where('status_admin', 'Valid')->sum('nominal'),
+                'nominal_bermasalah' => (float) $bermasalah->sum('nominal'),
                 'selesai' => $items->isNotEmpty() && $diperiksa->count() === $items->count(),
             ],
         ];
@@ -576,10 +576,10 @@ class AdminController extends Controller
             'status' => $status,
             'stats' => [
                 'menunggu' => Payment::where('status', 'Menunggu Verifikasi')->count(),
-                'terverifikasi' => (int) Payment::where('status', 'Terverifikasi')->get()->sum(fn (Payment $p) => $p->effectiveNominal()),
+                'terverifikasi' => (float) Payment::where('status', 'Terverifikasi')->get()->sum(fn (Payment $p) => $p->effectiveNominal()),
                 'perlu_disalurkan' => (clone $perluDisalurkanQuery)->count(),
-                'nominal_perlu_disalurkan' => (int) (clone $perluDisalurkanQuery)->sum('nominal'),
-                'sudah_disalurkan' => (int) Commitment::where('status_penyaluran', 'Disalurkan')->sum('nominal_disalurkan'),
+                'nominal_perlu_disalurkan' => (float) (clone $perluDisalurkanQuery)->sum('nominal'),
+                'sudah_disalurkan' => (float) Commitment::where('status_penyaluran', 'Disalurkan')->sum('nominal_disalurkan'),
                 'ditolak' => Payment::where('status', 'Ditolak')->count(),
             ],
         ]);
@@ -591,7 +591,7 @@ class AdminController extends Controller
 
         $data = $request->validate([
             'status' => 'required|in:Disetujui,Ditolak',
-            'nominal_tervalidasi' => 'nullable|integer|min:0|max:100000000000',
+            'nominal_tervalidasi' => 'nullable|numeric|decimal:0,2|min:0|max:100000000000',
             'catatan' => 'nullable|required_if:status,Ditolak|string|max:500',
         ], [
             'catatan.required_if' => 'Catatan wajib diisi saat menolak bukti transfer.',
@@ -605,12 +605,12 @@ class AdminController extends Controller
             abort_unless($p->isPending(), 403, 'Pembayaran ini sudah diverifikasi.');
 
             $commitment = Commitment::whereKey($p->commitment_id)->lockForUpdate()->firstOrFail();
-            $klaim = (int) ($commitment->nominal_klaim ?? $p->nominal_transfer);
+            $klaim = (float) ($commitment->nominal_klaim ?? $p->nominal_transfer);
 
             if ($disetujui) {
                 $valid = array_key_exists('nominal_tervalidasi', $data) && $data['nominal_tervalidasi'] !== null
-                    ? (int) $data['nominal_tervalidasi']
-                    : (int) $p->nominal_transfer;
+                    ? (float) $data['nominal_tervalidasi']
+                    : (float) $p->nominal_transfer;
 
                 $invoiceNo = 'INV-SPO-' . now()->format('Ymd') . '-' . str_pad((string) $commitment->id, 4, '0', STR_PAD_LEFT);
 
@@ -658,10 +658,10 @@ class AdminController extends Controller
         $judul = $c->event->judul;
 
         if ($disetujui) {
-            $validFormatted = 'Rp ' . number_format($valid, 0, ',', '.');
+            $validFormatted = 'Rp ' . \App\Support\Money::number($valid);
             $pesanSponsor = "Invoice {$invoiceNo}: Pembayaran Anda untuk \"{$judul}\" telah dikonfirmasi Admin sebesar {$validFormatted}.";
-            if ($klaim !== $valid) {
-                $klaimFormatted = 'Rp ' . number_format($klaim, 0, ',', '.');
+            if (! \App\Support\Money::equals($klaim, $valid)) {
+                $klaimFormatted = 'Rp ' . \App\Support\Money::number($klaim);
                 $pesanSponsor .= " (Disesuaikan dari klaim awal {$klaimFormatted}).";
             }
 
@@ -732,7 +732,7 @@ class AdminController extends Controller
             return $c;
         });
 
-        $nominalText = 'Rp ' . number_format((int) $disbursed->nominal_disalurkan, 0, ',', '.');
+        $nominalText = 'Rp ' . \App\Support\Money::number($disbursed->nominal_disalurkan);
         $judul = $disbursed->event->judul;
 
         Notifikasi::kirim(

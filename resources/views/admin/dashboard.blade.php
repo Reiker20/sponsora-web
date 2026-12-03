@@ -9,7 +9,7 @@
   <x-stat label="Akun Menunggu" :value="$stats['akun']"/>
   <x-stat label="Proposal Menunggu" :value="$stats['proposal']"/>
   <x-stat label="Kegiatan Aktif" :value="$stats['aktif']"/>
-  <x-stat label="Komitmen Diterima" :value="'Rp '.number_format($stats['dana'], 0, ',', '.')"/>
+  <x-stat label="Komitmen Diterima" :value="'Rp '.\App\Support\Money::number($stats['dana'])"/>
   <x-stat label="Laporan Terlambat" :value="$stats['terlambat']"/>
 </div>
 

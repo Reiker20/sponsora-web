@@ -5,9 +5,9 @@
 
 @section('content')
 <div class="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-6">
-  <x-stat label="Menunggu Verifikasi Admin" :value="'Rp '.number_format($stats['menunggu_admin'],0,',','.')"/>
-  <x-stat label="Terkonfirmasi (Siap Disalurkan)" :value="'Rp '.number_format($stats['siap_disalurkan'],0,',','.')"/>
-  <x-stat label="Sudah Disalurkan ke Kami" :value="'Rp '.number_format($stats['sudah_disalurkan'],0,',','.')"/>
+  <x-stat label="Menunggu Verifikasi Admin" :value="'Rp '.\App\Support\Money::number($stats['menunggu_admin'])"/>
+  <x-stat label="Terkonfirmasi (Siap Disalurkan)" :value="'Rp '.\App\Support\Money::number($stats['siap_disalurkan'])"/>
+  <x-stat label="Sudah Disalurkan ke Kami" :value="'Rp '.\App\Support\Money::number($stats['sudah_disalurkan'])"/>
 </div>
 
 <div class="mb-4 flex flex-wrap gap-2 text-xs font-semibold">
