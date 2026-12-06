@@ -117,7 +117,7 @@
 
     @php
       $isKeuanganEditable = ! $keuangan || $keuangan->isEditable();
-      $danaTerkumpul = (int) $event->dana_terkumpul;
+      $danaTerkumpul = (float) $event->dana_terkumpul;
 
       $oldItems = old('items');
       if (is_array($oldItems) && count($oldItems) > 0) {

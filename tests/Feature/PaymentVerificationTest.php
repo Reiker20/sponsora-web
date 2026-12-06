@@ -96,7 +96,7 @@ class PaymentVerificationTest extends TestCase
         $c = $this->commitment->fresh();
 
         $this->assertSame('Terverifikasi', $p->status);
-        $this->assertSame(5000000, $p->nominal_tervalidasi);
+        $this->assertSame('5000000.00', $p->nominal_tervalidasi);
         $this->assertSame($this->admin->id, $p->verified_by);
         $this->assertNotNull($p->tanggal_verifikasi);
 
@@ -105,8 +105,8 @@ class PaymentVerificationTest extends TestCase
         $this->assertSame('Menunggu Penyaluran', $c->status_penyaluran);
         $this->assertStringStartsWith('INV-SPO-', $c->nomor_invoice);
 
-        $this->assertSame(5000000, $this->event->fresh()->dana_terverifikasi);
-        $this->assertSame(5000000, $this->event->fresh()->dana_terkumpul);
+        $this->assertSame(5000000.0, $this->event->fresh()->dana_terverifikasi);
+        $this->assertSame(5000000.0, $this->event->fresh()->dana_terkumpul);
         $this->assertSame(1, Notifikasi::where('user_id', $this->sponsorUser->id)->count());
         $this->assertSame(1, Notifikasi::where('user_id', $this->orgUser->id)->count());
     }
@@ -123,7 +123,7 @@ class PaymentVerificationTest extends TestCase
 
         $c = $this->commitment->fresh();
         $this->assertSame('Disalurkan', $c->status_penyaluran);
-        $this->assertSame(5000000, $c->nominal_disalurkan);
+        $this->assertSame('5000000.00', $c->nominal_disalurkan);
         $this->assertSame($this->admin->id, $c->disalurkan_oleh);
         Storage::disk('local')->assertExists($c->bukti_penyaluran);
 
@@ -154,8 +154,8 @@ class PaymentVerificationTest extends TestCase
         $this->assertSame('Ditolak', $this->payment->fresh()->status);
         $this->assertSame('Ditolak', $this->commitment->fresh()->status_pembayaran);
         $this->assertNull($this->commitment->fresh()->nomor_invoice);
-        $this->assertSame(0, $this->event->fresh()->dana_terverifikasi);
-        $this->assertSame(0, $this->event->fresh()->dana_terkumpul);
+        $this->assertSame(0.0, $this->event->fresh()->dana_terverifikasi);
+        $this->assertSame(0.0, $this->event->fresh()->dana_terkumpul);
     }
 
     public function test_cannot_verify_twice(): void

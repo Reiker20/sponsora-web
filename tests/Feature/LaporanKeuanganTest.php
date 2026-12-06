@@ -309,9 +309,9 @@ class LaporanKeuanganTest extends TestCase
 
         $viewRes->assertOk();
         $viewRes->assertSee('Konsumsi 50 Relawan', false);
-        $viewRes->assertSee('1500000');
+        $viewRes->assertSee('1.500.000');
         $viewRes->assertSee('Sewa Sound System', false);
-        $viewRes->assertSee('3000000');
+        $viewRes->assertSee('3.000.000');
     }
 
     public function test_organizer_sees_per_item_feedback_when_revision_requested(): void
@@ -511,5 +511,39 @@ class LaporanKeuanganTest extends TestCase
         $this->actingAs($this->sponsorUser)
             ->post(route('sponsor.laporan.tanggapi', $report), ['status' => 'Diterima'])
             ->assertForbidden();
+    }
+
+    public function test_organizer_dapat_menyimpan_dan_mengedit_nominal_desimal_tanpa_korupsi(): void
+    {
+        $event = $this->createFinishedEvent();
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.keuangan', $event), [
+            'aksi' => 'draft',
+            'items' => [[
+                'uraian' => 'Pembelian Alat Tulis',
+                'nominal' => '1.500.000,50',
+                'bukti' => UploadedFile::fake()->create('nota-atk.pdf', 100, 'application/pdf'),
+            ]],
+        ])->assertSessionHas('success');
+
+        $item = ReportItem::firstOrFail();
+        $this->assertSame('1500000.50', $item->nominal);
+
+        $this->actingAs($this->organizerUser)->get(route('organizer.laporan.show', $event))
+            ->assertOk()
+            ->assertSee('1.500.000,50')
+            ->assertDontSee('1500000.50');
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.keuangan', $event), [
+            'aksi' => 'kirim',
+            'items' => [[
+                'id' => $item->id,
+                'uraian' => 'Pembelian Alat Tulis',
+                'nominal' => '1.500.000,50',
+                'bukti_lama' => $item->bukti_berkas,
+            ]],
+        ])->assertSessionHas('success');
+
+        $this->assertSame('Menunggu Verifikasi', $item->report->fresh()->status);
     }
 }

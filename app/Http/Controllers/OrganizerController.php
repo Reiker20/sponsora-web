@@ -170,7 +170,7 @@ class OrganizerController extends Controller
             'tanggal_pelaksanaan' => $creating
                 ? 'required|date|after_or_equal:today'
                 : 'required|date',
-            'target_dana' => 'required|integer|min:100000|max:100000000000',
+            'target_dana' => 'required|numeric|decimal:0,2|min:100000|max:100000000000',
             'benefit_sponsor' => 'required|string|min:10',
             'cover' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'nama_bank' => 'nullable|required_with:nomor_rekening,atas_nama_rekening|string|max:60',
@@ -446,9 +446,9 @@ class OrganizerController extends Controller
             : $all;
 
         $stats = [
-            'menunggu_admin' => (int) $all->where('status_pembayaran', 'Menunggu Verifikasi')->sum(fn ($c) => $c->nominal_klaim ?? $c->nominal),
-            'siap_disalurkan' => (int) $all->filter(fn ($c) => $c->needsDisbursement())->sum('nominal'),
-            'sudah_disalurkan' => (int) $all->filter(fn ($c) => $c->isDisbursed())->sum('nominal_disalurkan'),
+            'menunggu_admin' => (float) $all->where('status_pembayaran', 'Menunggu Verifikasi')->sum(fn ($c) => $c->nominal_klaim ?? $c->nominal),
+            'siap_disalurkan' => (float) $all->filter(fn ($c) => $c->needsDisbursement())->sum('nominal'),
+            'sudah_disalurkan' => (float) $all->filter(fn ($c) => $c->isDisbursed())->sum('nominal_disalurkan'),
         ];
 
         return view('organizer.komitmen', compact('commitments', 'stats'));
@@ -519,7 +519,7 @@ class OrganizerController extends Controller
         $rows = ($keuangan?->items ?? collect())
             ->map(fn ($i) => [
                 'uraian' => $i->uraian,
-                'nominal' => $i->nominal,
+                'nominal' => \App\Support\Money::input($i->nominal),
                 'bukti_lama' => $i->bukti_berkas,
                 'id' => $i->id,
                 'admin_status' => $i->status_admin,
@@ -597,7 +597,7 @@ class OrganizerController extends Controller
         $request->validate([
             'items' => ($kirim ? 'required' : 'nullable') . '|array',
             'items.*.uraian' => 'required|string|max:200',
-            'items.*.nominal' => 'required|integer|min:0',
+            'items.*.nominal' => 'required|numeric|decimal:0,2|min:0|max:100000000000',
             'items.*.bukti' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:5120',
             'items.*.bukti_lama' => 'nullable|string',
             'items.*.id' => 'nullable|integer',
