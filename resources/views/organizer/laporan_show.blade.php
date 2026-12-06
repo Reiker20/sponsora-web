@@ -1,4 +1,3 @@
-
 @extends('layouts.panel')
 @section('title', 'Kelola Laporan - ' . $event->judul)
 @section('crumb', 'Laporan Pertanggungjawaban')
@@ -222,7 +221,7 @@
             <div class="border-b border-gray-100 bg-gray-50/80 px-4 py-3 flex items-center justify-between">
               <div>
                 <h3 class="font-bold text-gray-800 text-sm">Rincian Pos Pengeluaran &amp; Bukti Nota</h3>
-                <p class="text-xs text-gray-500">Wajib sertakan uraian dana keluar, nominal, dan foto bukti nota/kwitansi (JPG/PNG/PDF maks 5 MB).</p>
+                <p class="text-xs text-gray-500">Wajib sertakan uraian dana keluar, nominal, dan bukti nota/kwitansi pengalokasian dana. Nota dapat diunggah sebagai <b>foto (JPG/JPEG/PNG)</b> atau <b>berkas PDF</b>, maksimal 5 MB per nota.</p>
               </div>
               <button type="button" @click="tambahBaris()" class="btn btn-outline btn-sm">
                 + Tambah Pos Pengeluaran
@@ -318,6 +317,7 @@
                       </label>
                       <input type="file" :name="'items[' + idx + '][bukti]'" accept="image/jpeg,image/png,application/pdf"
                              class="input !p-1.5 text-xs">
+                      <p class="mt-1 text-[11px] text-gray-500">Format nota: JPG, JPEG, PNG, atau PDF (maks 5 MB).</p>
                       <template x-if="row.bukti_lama && row.id">
                         <div class="mt-1 flex items-center gap-1.5">
                           <button type="button" @click="openPreview('/berkas/bukti/' + row.id, row.uraian)"
@@ -457,7 +457,7 @@
     @php
       $isHasilEditable = ! $hasil || $hasil->isEditable();
     @endphp
-    
+
     {{-- Catatan revisi dan tanggapan Sponsor untuk laporan hasil program --}}
     @if($hasil && $hasil->reviews->isNotEmpty())
       @if($hasil->status === 'Perlu Revisi')
