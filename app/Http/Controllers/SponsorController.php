@@ -324,7 +324,7 @@ class SponsorController extends Controller
     public function tanggapi(Request $request, Report $report)
     {
         $event = $report->event;
-        abort_unless($report->status !== 'Draft'
+        abort_unless($report->isSent()
             && $event->commitments()->where('sponsor_id', $this->me()->id)->where('status', 'Diterima')->where('nominal', '>', 0)->exists(), 403);
 
         $data = $request->validate([

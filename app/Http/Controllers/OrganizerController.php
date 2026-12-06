@@ -511,10 +511,10 @@ class OrganizerController extends Controller
         $event->load(['category', 'organizer', 'commitments' => fn ($q) => $q->where('status', 'Diterima')->where('nominal', '>', 0)]);
 
         $keuangan = $event->report('keuangan')
-            ?->load('items.reviews.sponsor', 'reviews.sponsor');
+            ?->load('items.reviews.sponsor', 'reviews.sponsor', 'verifier');
 
         $hasil = $event->report('hasil_program');
-        $hasil?->load('reviews.sponsor');
+        $hasil?->load('reviews.sponsor', 'verifier');
 
         $rows = ($keuangan?->items ?? collect())
             ->map(fn ($i) => [
@@ -573,42 +573,16 @@ class OrganizerController extends Controller
         Report $report,
         string $label
     ): void {
-        $report->reviews()->delete();
-
         $report->update([
-            'status' => 'Dikirim',
-            'tanggal_kirim' => now(),
+            'status' => 'Menunggu Verifikasi',
+            'status_verifikasi_admin' => 'Menunggu',
+            'catatan_admin' => null,
         ]);
 
-        foreach (
-            $event->commitments()
-                ->where('status', 'Diterima')
-                ->where('nominal', '>', 0)
-                ->with('sponsor')
-                ->get()
-                ->unique('sponsor_id') as $c
-        ) {
-            Notifikasi::kirim(
-                $c->sponsor->user_id,
-                ucfirst($label) . " \"{$event->judul}\" telah dikirim.",
-                route('sponsor.laporan.show', $event)
-            );
-        }
-
-        $event->load('reports');
-
-        $sent = fn ($j) => $event->reports
-            ->firstWhere('jenis', $j)
-            ?->isSent();
-
-        if (
-            $sent('keuangan')
-            && $sent('hasil_program')
-        ) {
-            $event->update([
-                'status' => 'Dilaporkan',
-            ]);
-        }
+        Notifikasi::kirimAdmin(
+            "Organizer mengajukan {$label} untuk \"{$event->judul}\". Menunggu verifikasi Admin.",
+            route('admin.pelaporan.show', $event)
+        );
     }
 
     /** UC-21 Menyusun laporan keuangan */
@@ -720,7 +694,7 @@ class OrganizerController extends Controller
 
             return back()->with(
                 'success',
-                'Laporan keuangan dikirim ke Sponsor.'
+                'Laporan keuangan berhasil diajukan dan menunggu verifikasi Admin Sponsora.'
             );
         }
 
@@ -738,40 +712,72 @@ class OrganizerController extends Controller
         $report = $this->editableReport($event, 'hasil_program');
 
         $kirim = $request->input('aksi') === 'kirim';
+        $metode = $request->input('metode_pelaporan', 'form');
 
-        // $data = $request->validate([
-        //     'ringkasan' => ($kirim ? 'required' : 'nullable') . '|string|max:3000',
-        //     'capaian_hasil' => ($kirim ? 'required' : 'nullable') . '|string|max:3000',
-        //     'kendala' => 'nullable|string|max:3000',
-        //     'dokumentasi' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:5120',
-        // ]);
-
-        $data = $request->validate([
-            'ringkasan' => ($kirim ? 'required|string|min:30' : 'nullable|string') . '|max:3000',
-            'capaian_hasil' => ($kirim ? 'required|string|min:30' : 'nullable|string') . '|max:3000',
-            'kendala' => 'nullable|string|max:3000',
-            'dokumentasi' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:5120',
-        ], [
-            'ringkasan.required' => 'Ringkasan pelaksanaan wajib diisi sebelum dikirim.',
-            'ringkasan.min' => 'Ringkasan pelaksanaan minimal 30 karakter.',
-            'capaian_hasil.required' => 'Capaian hasil dan dampak wajib diisi sebelum dikirim.',
-            'capaian_hasil.min' => 'Capaian hasil dan dampak minimal 30 karakter.',
-            'dokumentasi.mimes' => 'Dokumentasi harus berformat PDF, JPG, atau PNG.',
-            'dokumentasi.max' => 'Ukuran dokumentasi maksimal 5 MB.',
+        $request->validate([
+            'metode_pelaporan' => 'nullable|in:form,dokumen',
         ]);
 
-        $update = collect($data)
-            ->only(['ringkasan', 'capaian_hasil', 'kendala'])
-            ->all();
+        if ($metode === 'dokumen') {
+            $data = $request->validate([
+                'ringkasan' => 'nullable|string|max:3000',
+                'berkas_laporan' => 'nullable|file|mimes:pdf|max:10240',
+            ], [
+                'ringkasan.max' => 'Catatan pengantar maksimal 3000 karakter.',
+                'berkas_laporan.mimes' => 'Dokumen laporan hasil program harus berformat PDF.',
+                'berkas_laporan.max' => 'Ukuran dokumen laporan maksimal 10 MB.',
+            ]);
 
-        if ($request->hasFile('dokumentasi')) {
-            if ($report->berkas_dokumentasi) {
-                Storage::delete($report->berkas_dokumentasi);
+            if ($kirim && ! $request->hasFile('berkas_laporan') && blank($report->berkas_laporan)) {
+                throw ValidationException::withMessages([
+                    'berkas_laporan' => 'Unggah berkas dokumen laporan (PDF) terlebih dahulu sebelum mengirim ke Sponsor.',
+                ]);
             }
 
-            $update['berkas_dokumentasi'] = $request
-                ->file('dokumentasi')
-                ->store('dokumentasi');
+            $update = [
+                'metode_pelaporan' => 'dokumen',
+                'ringkasan' => $data['ringkasan'] ?? null,
+            ];
+
+            if ($request->hasFile('berkas_laporan')) {
+                if ($report->berkas_laporan) {
+                    Storage::disk('local')->delete($report->berkas_laporan);
+                }
+
+                $file = $request->file('berkas_laporan');
+                $update['berkas_laporan'] = $file->store('laporan_hasil', 'local');
+                $update['berkas_laporan_nama'] = $file->getClientOriginalName();
+                $update['berkas_laporan_ukuran'] = $file->getSize();
+            }
+        } else {
+            $data = $request->validate([
+                'ringkasan' => ($kirim ? 'required|string|min:30' : 'nullable|string') . '|max:3000',
+                'capaian_hasil' => ($kirim ? 'required|string|min:30' : 'nullable|string') . '|max:3000',
+                'kendala' => 'nullable|string|max:3000',
+                'dokumentasi' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:5120',
+            ], [
+                'ringkasan.required' => 'Ringkasan pelaksanaan wajib diisi sebelum dikirim.',
+                'ringkasan.min' => 'Ringkasan pelaksanaan minimal 30 karakter.',
+                'capaian_hasil.required' => 'Capaian hasil dan dampak wajib diisi sebelum dikirim.',
+                'capaian_hasil.min' => 'Capaian hasil dan dampak minimal 30 karakter.',
+                'dokumentasi.mimes' => 'Dokumentasi harus berformat PDF, JPG, atau PNG.',
+                'dokumentasi.max' => 'Ukuran dokumentasi maksimal 5 MB.',
+            ]);
+
+            $update = collect($data)
+                ->only(['ringkasan', 'capaian_hasil', 'kendala'])
+                ->all();
+            $update['metode_pelaporan'] = 'form';
+
+            if ($request->hasFile('dokumentasi')) {
+                if ($report->berkas_dokumentasi) {
+                    Storage::disk('local')->delete($report->berkas_dokumentasi);
+                }
+
+                $update['berkas_dokumentasi'] = $request
+                    ->file('dokumentasi')
+                    ->store('dokumentasi', 'local');
+            }
         }
 
         $report->update($update);
@@ -785,7 +791,7 @@ class OrganizerController extends Controller
 
             return back()->with(
                 'success',
-                'Laporan hasil program dikirim ke Sponsor.'
+                'Laporan hasil program berhasil diajukan dan menunggu verifikasi Admin Sponsora.'
             );
         }
 

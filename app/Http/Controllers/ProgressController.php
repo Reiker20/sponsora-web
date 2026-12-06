@@ -82,9 +82,14 @@ class ProgressController extends Controller
 
         $ringkasLaporan = collect(['keuangan' => $keuangan, 'hasil' => $hasil])->map(function (?Report $r) use ($sponsorSahIds) {
             $terkirim = $r && $r->isSent();
+            $status = ! $r
+                ? 'Belum Dibuat'
+                : ($terkirim
+                    ? $r->status
+                    : ($r->isPendingAdmin() ? 'Menunggu Verifikasi' : 'Belum Dikirim'));
 
             return [
-                'status' => ! $r ? 'Belum Dibuat' : ($terkirim ? $r->status : 'Belum Dikirim'),
+                'status' => $status,
                 'tanggal' => $terkirim ? $r->tanggal_kirim : null,
                 'respon' => $terkirim ? $r->reviews->whereIn('sponsor_id', $sponsorSahIds)->pluck('sponsor_id')->unique()->count() : 0,
                 'total' => $sponsorSahIds->count(),

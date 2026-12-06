@@ -184,6 +184,19 @@ class LaporanKeuanganTest extends TestCase
         $this->assertDatabaseHas('reports', [
             'event_id' => $event->id,
             'jenis' => 'keuangan',
+            'status' => 'Menunggu Verifikasi',
+        ]);
+
+        $admin = User::factory()->create(['role' => 'admin', 'status_verifikasi' => 'Terverifikasi']);
+        $report = Report::where('event_id', $event->id)->where('jenis', 'keuangan')->firstOrFail();
+
+        $this->actingAs($admin)->post(route('admin.pelaporan.verifikasi', [$event, $report]), [
+            'keputusan' => 'Disetujui',
+        ])->assertSessionHas('success');
+
+        $this->assertDatabaseHas('reports', [
+            'event_id' => $event->id,
+            'jenis' => 'keuangan',
             'status' => 'Dikirim',
         ]);
     }

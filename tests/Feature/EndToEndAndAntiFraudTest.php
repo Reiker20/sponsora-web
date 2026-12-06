@@ -277,7 +277,7 @@ class EndToEndAndAntiFraudTest extends TestCase
             ->assertSee('Disalurkan')
             ->assertSee('Lihat bukti penyaluran');
 
-        // 7. Organizer menandai event Selesai & mengirim Laporan Keuangan -> Sponsor sah dapat melihat laporan
+        // 7. Organizer menandai event Selesai & mengajukan Laporan Keuangan -> Admin verifikasi -> Sponsor sah dapat melihat laporan
         $this->actingAs($this->organizerUser)
             ->post(route('organizer.proposals.selesai', $event))
             ->assertSessionHas('success');
@@ -292,6 +292,20 @@ class EndToEndAndAntiFraudTest extends TestCase
                         'bukti' => UploadedFile::fake()->create('nota-sumur.pdf', 150, 'application/pdf'),
                     ],
                 ],
+            ])
+            ->assertSessionHas('success');
+
+        $keuangan = Report::where('event_id', $event->id)->where('jenis', 'keuangan')->firstOrFail();
+        $this->assertSame('Menunggu Verifikasi', $keuangan->status);
+
+        $this->actingAs($this->sponsorUser)
+            ->get(route('sponsor.laporan.show', $event))
+            ->assertOk()
+            ->assertDontSee('Pengeboran Sumur Bor Utama');
+
+        $this->actingAs($this->adminUser)
+            ->post(route('admin.pelaporan.verifikasi', [$event, $keuangan]), [
+                'keputusan' => 'Disetujui',
             ])
             ->assertSessionHas('success');
 

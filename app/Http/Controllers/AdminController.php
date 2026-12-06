@@ -223,14 +223,18 @@ class AdminController extends Controller
                 $k = $e->reports->firstWhere('jenis', 'keuangan');
                 $h = $e->reports->firstWhere('jenis', 'hasil_program');
 
-                $lengkap = $k?->isSent() && $h?->isSent();
+                $lengkap = (bool) ($k?->isSent() && $h?->isSent());
+                $menungguVerifikasi = (bool) ($k?->isPendingAdmin() || $h?->isPendingAdmin());
+                $sudahDiajukan = $k && ($k->isSent() || $k->isPendingAdmin())
+                    && $h && ($h->isSent() || $h->isPendingAdmin());
 
                 return (object) [
                     'event' => $e,
                     'keuangan' => $k?->status ?? 'Belum dibuat',
                     'hasil' => $h?->status ?? 'Belum dibuat',
                     'lengkap' => $lengkap,
-                    'terlambat' => ! $lengkap
+                    'menunggu_verifikasi' => $menungguVerifikasi,
+                    'terlambat' => ! $sudahDiajukan
                         && $e->batas_laporan
                         && $e->batas_laporan->isPast(),
                 ];
@@ -243,11 +247,16 @@ class AdminController extends Controller
 
         $ringkasan = [
             'total' => $semua->count(),
+            'menunggu' => $semua->where('menunggu_verifikasi', true)->count(),
             'belum' => $semua->where('lengkap', false)->count(),
             'terlambat' => $semua->where('terlambat', true)->count(),
         ];
 
         $rows = $semua
+            ->when(
+                $request->filter === 'menunggu',
+                fn ($c) => $c->where('menunggu_verifikasi', true)
+            )
             ->when(
                 $request->filter === 'belum',
                 fn ($c) => $c->where('lengkap', false)
@@ -276,13 +285,15 @@ class AdminController extends Controller
         ]);
 
         $keuangan = $event->report('keuangan')
-            ?->load(['items.reviews.sponsor', 'items.pemeriksa', 'reviews.sponsor']);
+            ?->load(['items.reviews.sponsor', 'items.pemeriksa', 'reviews.sponsor', 'verifier']);
 
         $hasil = $event->report('hasil_program')
-            ?->load('reviews.sponsor');
+            ?->load(['reviews.sponsor', 'verifier']);
 
         $batasLaporan = $event->batas_laporan;
-        $isTerlambat = $batasLaporan && $batasLaporan->isPast() && (! $keuangan?->isSent() || ! $hasil?->isSent());
+        $sudahDiajukan = $keuangan && ($keuangan->isSent() || $keuangan->isPendingAdmin())
+            && $hasil && ($hasil->isSent() || $hasil->isPendingAdmin());
+        $isTerlambat = $batasLaporan && $batasLaporan->isPast() && ! $sudahDiajukan;
 
         // SCRUM-76: rekonsiliasi dana & pemeriksaan nota (multi-sponsor)
         $audit = $this->auditKeuangan($event, $keuangan);
@@ -422,9 +433,14 @@ class AdminController extends Controller
 
             if (! $valid && in_array($report->status, ['Dikirim', 'Diterima'], true)) {
                 // Laporan dikembalikan ke Organizer agar pos yang bermasalah diperbaiki.
-                $report->update(['status' => 'Perlu Revisi']);
+                $report->update([
+                    'status' => 'Perlu Revisi',
+                    'status_verifikasi_admin' => 'Perlu Revisi',
+                    'verified_by' => $request->user()->id,
+                    'verified_at' => now(),
+                ]);
                 $dikembalikan = true;
-            } elseif ($valid && $report->status === 'Perlu Revisi') {
+            } elseif ($valid && $report->status === 'Perlu Revisi' && ! $report->isRejectedByAdmin()) {
                 // Tanda Admin terakhir dicabut: status kembali mengikuti tanggapan Sponsor.
                 $report->refreshStatusFromReviews();
             }
@@ -451,6 +467,127 @@ class AdminController extends Controller
         return back()->with('success', $valid
             ? "Pos \"{$item->uraian}\" ditandai Valid."
             : "Pos \"{$item->uraian}\" ditandai {$data['status_admin']}; Organizer diberi tahu.");
+    }
+
+    /** Verifikasi satu pintu laporan (Keuangan / Hasil Program) sebelum diteruskan ke Sponsor. */
+    public function pelaporanVerifikasi(Request $request, Event $event, Report $report)
+    {
+        abort_unless(in_array($event->status, ['Selesai', 'Dilaporkan'], true) && $report->event_id === $event->id, 404);
+        abort_if($report->status === 'Draft', 403, 'Laporan masih draft dan belum diajukan Organizer.');
+
+        $data = $request->validate([
+            'keputusan' => 'required|in:Disetujui,Perlu Revisi',
+            'catatan_admin' => 'nullable|required_if:keputusan,Perlu Revisi|string|max:1000',
+        ], [
+            'keputusan.required' => 'Pilih keputusan verifikasi laporan.',
+            'keputusan.in' => 'Keputusan verifikasi tidak valid.',
+            'catatan_admin.required_if' => 'Catatan perbaikan wajib diisi saat mengembalikan laporan ke Organizer.',
+        ]);
+
+        $label = $report->jenis === 'keuangan' ? 'laporan keuangan' : 'laporan hasil program';
+
+        if ($data['keputusan'] === 'Disetujui') {
+            if ($report->jenis === 'keuangan') {
+                $items = $report->items()->get();
+
+                if ($items->isEmpty()) {
+                    throw ValidationException::withMessages([
+                        'keputusan' => 'Laporan keuangan belum memiliki rincian pos pengeluaran.',
+                    ]);
+                }
+
+                if ($items->contains(fn (ReportItem $i) => blank($i->bukti_berkas))) {
+                    throw ValidationException::withMessages([
+                        'keputusan' => 'Tidak dapat menyetujui laporan karena masih ada pos pengeluaran tanpa bukti nota.',
+                    ]);
+                }
+
+                if ($items->contains->isFlaggedByAdmin()) {
+                    throw ValidationException::withMessages([
+                        'keputusan' => 'Masih ada pos pengeluaran yang ditandai Kurang Bukti atau Perlu Revisi. Kembalikan ke Organizer untuk diperbaiki atau ubah status pos menjadi Valid.',
+                    ]);
+                }
+            } else {
+                if ($report->isDocumentMode() && blank($report->berkas_laporan)) {
+                    throw ValidationException::withMessages([
+                        'keputusan' => 'Dokumen PDF laporan hasil program belum tersedia.',
+                    ]);
+                }
+
+                if (! $report->isDocumentMode() && (blank($report->ringkasan) || blank($report->capaian_hasil))) {
+                    throw ValidationException::withMessages([
+                        'keputusan' => 'Isian ringkasan dan capaian hasil program belum lengkap.',
+                    ]);
+                }
+            }
+
+            DB::transaction(function () use ($request, $event, $report, $data) {
+                if ($report->jenis === 'keuangan') {
+                    $report->items()
+                        ->where('status_admin', 'Belum Diperiksa')
+                        ->update([
+                            'status_admin' => 'Valid',
+                            'diperiksa_oleh' => $request->user()->id,
+                            'tanggal_diperiksa' => now(),
+                        ]);
+                }
+
+                $report->reviews()->delete();
+
+                $report->update([
+                    'status' => 'Dikirim',
+                    'status_verifikasi_admin' => 'Disetujui',
+                    'catatan_admin' => $data['catatan_admin'] ?? null,
+                    'verified_by' => $request->user()->id,
+                    'verified_at' => now(),
+                    'tanggal_kirim' => now(),
+                ]);
+
+                $event->load('reports');
+                $k = $event->reports->firstWhere('jenis', 'keuangan');
+                $h = $event->reports->firstWhere('jenis', 'hasil_program');
+
+                if ($k?->isSent() && $h?->isSent()) {
+                    $event->update(['status' => 'Dilaporkan']);
+                }
+            });
+
+            $event->commitments()
+                ->where('status', 'Diterima')
+                ->where('nominal', '>', 0)
+                ->with('sponsor')
+                ->get()
+                ->unique('sponsor_id')
+                ->each(fn ($c) => Notifikasi::kirim(
+                    $c->sponsor->user_id,
+                    ucfirst($label) . " \"{$event->judul}\" telah diverifikasi Admin dan dikirim.",
+                    route('sponsor.laporan.show', $event)
+                ));
+
+            Notifikasi::kirim(
+                $event->organizer->user_id,
+                ucfirst($label) . " \"{$event->judul}\" disetujui Admin dan diteruskan ke Sponsor.",
+                route('organizer.laporan.show', $event)
+            );
+
+            return back()->with('success', ucfirst($label) . ' disetujui Admin dan diteruskan ke Sponsor.');
+        }
+
+        $report->update([
+            'status' => 'Perlu Revisi',
+            'status_verifikasi_admin' => 'Perlu Revisi',
+            'catatan_admin' => $data['catatan_admin'],
+            'verified_by' => $request->user()->id,
+            'verified_at' => now(),
+        ]);
+
+        Notifikasi::kirim(
+            $event->organizer->user_id,
+            "Admin meminta revisi {$label} \"{$event->judul}\": {$data['catatan_admin']}",
+            route('organizer.laporan.show', $event)
+        );
+
+        return back()->with('success', ucfirst($label) . ' dikembalikan ke Organizer untuk diperbaiki.');
     }
 
     // ---------- Rekening & QRIS tujuan transfer platform (SCRUM-81 + Escrow) ----------
