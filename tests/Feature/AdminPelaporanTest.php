@@ -213,4 +213,215 @@ class AdminPelaporanTest extends TestCase
         $this->actingAs($this->sponsorUser)->get(route('admin.pelaporan'))->assertForbidden();
         $this->actingAs($this->sponsorUser)->get(route('admin.pelaporan.show', $event))->assertForbidden();
     }
+
+    public function test_organizer_ajukan_laporan_menunggu_verifikasi_admin_dan_belum_terlihat_sponsor(): void
+    {
+        $event = $this->createFinishedEvent('Bakti Sosial Nusantara', 5000000, false);
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.keuangan', $event), [
+            'aksi' => 'kirim',
+            'items' => [[
+                'uraian' => 'Pembelian Paket Sembako',
+                'nominal' => 5000000,
+                'bukti' => UploadedFile::fake()->create('nota-sembako.pdf', 120, 'application/pdf'),
+            ]],
+        ])->assertSessionHas('success');
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'kirim',
+            'metode_pelaporan' => 'dokumen',
+            'berkas_laporan' => UploadedFile::fake()->create('LPJ-Baksos.pdf', 300, 'application/pdf'),
+        ])->assertSessionHas('success');
+
+        $keuangan = Report::where('event_id', $event->id)->where('jenis', 'keuangan')->firstOrFail();
+        $hasil = Report::where('event_id', $event->id)->where('jenis', 'hasil_program')->firstOrFail();
+        $item = $keuangan->items()->firstOrFail();
+
+        $this->assertSame('Menunggu Verifikasi', $keuangan->status);
+        $this->assertSame('Menunggu', $keuangan->status_verifikasi_admin);
+        $this->assertSame('Menunggu Verifikasi', $hasil->status);
+        $this->assertSame('Menunggu', $hasil->status_verifikasi_admin);
+        $this->assertSame('Selesai', $event->fresh()->status);
+
+        // Notifikasi masuk ke Admin, belum ke Sponsor
+        $this->assertDatabaseHas('notifications', ['user_id' => $this->adminUser->id]);
+        $this->assertDatabaseMissing('notifications', ['user_id' => $this->sponsorUser->id]);
+
+        // Sponsor belum bisa melihat isi laporan, memberi tanggapan, atau membuka berkas privat
+        $this->actingAs($this->sponsorUser)->get(route('sponsor.laporan.show', $event))
+            ->assertOk()
+            ->assertDontSee('Pembelian Paket Sembako')
+            ->assertDontSee('LPJ-Baksos.pdf');
+
+        $this->actingAs($this->sponsorUser)->post(route('sponsor.laporan.tanggapi', $keuangan), [
+            'status' => 'Diterima',
+        ])->assertForbidden();
+
+        $this->actingAs($this->sponsorUser)->get(route('files.show', ['jenis' => 'bukti', 'id' => $item->id]))->assertForbidden();
+        $this->actingAs($this->sponsorUser)->get(route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id]))->assertForbidden();
+
+        // Admin dan Organizer tetap dapat membuka berkas untuk pemeriksaan
+        $this->actingAs($this->adminUser)->get(route('files.show', ['jenis' => 'bukti', 'id' => $item->id]))->assertOk();
+        $this->actingAs($this->adminUser)->get(route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id]))->assertOk();
+        $this->actingAs($this->organizerUser)->get(route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id]))->assertOk();
+    }
+
+    public function test_admin_minta_revisi_laporan_kembali_ke_organizer_tanpa_terlihat_sponsor(): void
+    {
+        $event = $this->createFinishedEvent('Pelatihan UMKM Desa', 4000000, false);
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'kirim',
+            'metode_pelaporan' => 'dokumen',
+            'berkas_laporan' => UploadedFile::fake()->create('LPJ-UMKM-v1.pdf', 200, 'application/pdf'),
+        ])->assertSessionHas('success');
+
+        $hasil = Report::where('event_id', $event->id)->where('jenis', 'hasil_program')->firstOrFail();
+
+        // Minta revisi tanpa catatan -> gagal validasi
+        $this->actingAs($this->adminUser)->post(route('admin.pelaporan.verifikasi', [$event, $hasil]), [
+            'keputusan' => 'Perlu Revisi',
+        ])->assertSessionHasErrors('catatan_admin');
+
+        // Minta revisi dengan catatan -> kembali ke Organizer tanpa terlihat Sponsor
+        $this->actingAs($this->adminUser)->post(route('admin.pelaporan.verifikasi', [$event, $hasil]), [
+            'keputusan' => 'Perlu Revisi',
+            'catatan_admin' => 'PDF belum memuat dokumentasi foto kegiatan.',
+        ])->assertSessionHas('success');
+
+        $hasil->refresh();
+        $this->assertSame('Perlu Revisi', $hasil->status);
+        $this->assertSame('Perlu Revisi', $hasil->status_verifikasi_admin);
+        $this->assertSame('PDF belum memuat dokumentasi foto kegiatan.', $hasil->catatan_admin);
+
+        $this->assertDatabaseHas('notifications', ['user_id' => $this->organizerUser->id]);
+        $this->assertDatabaseMissing('notifications', ['user_id' => $this->sponsorUser->id]);
+
+        $this->actingAs($this->sponsorUser)->get(route('sponsor.laporan.show', $event))
+            ->assertOk()
+            ->assertDontSee('LPJ-UMKM-v1.pdf');
+        $this->actingAs($this->sponsorUser)->get(route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id]))->assertForbidden();
+
+        // Organizer melihat catatan revisi Admin dan dapat mengajukan ulang
+        $this->actingAs($this->organizerUser)->get(route('organizer.laporan.show', $event))
+            ->assertOk()
+            ->assertSee('PDF belum memuat dokumentasi foto kegiatan.');
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'kirim',
+            'metode_pelaporan' => 'dokumen',
+            'berkas_laporan' => UploadedFile::fake()->create('LPJ-UMKM-v2.pdf', 250, 'application/pdf'),
+        ])->assertSessionHas('success');
+
+        $this->assertSame('Menunggu Verifikasi', $hasil->fresh()->status);
+    }
+
+    public function test_admin_gagal_menyetujui_laporan_keuangan_jika_ada_pos_bermasalah(): void
+    {
+        $event = $this->createFinishedEvent('Seminar Kewirausahaan', 3000000, false);
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.keuangan', $event), [
+            'aksi' => 'kirim',
+            'items' => [[
+                'uraian' => 'Sewa Aula',
+                'nominal' => 3000000,
+                'bukti' => UploadedFile::fake()->create('nota-aula.pdf', 100, 'application/pdf'),
+            ]],
+        ])->assertSessionHas('success');
+
+        $keuangan = Report::where('event_id', $event->id)->where('jenis', 'keuangan')->firstOrFail();
+        $item = $keuangan->items()->firstOrFail();
+
+        $this->actingAs($this->adminUser)->post(route('admin.pelaporan.item', [$event, $item]), [
+            'status_admin' => 'Kurang Bukti',
+            'catatan_admin' => 'Kwitansi belum bertanda tangan.',
+        ])->assertSessionHas('success');
+
+        $this->actingAs($this->adminUser)->post(route('admin.pelaporan.verifikasi', [$event, $keuangan]), [
+            'keputusan' => 'Disetujui',
+        ])->assertSessionHasErrors('keputusan');
+
+        $this->assertSame('Menunggu Verifikasi', $keuangan->fresh()->status);
+    }
+
+    public function test_admin_setujui_laporan_keuangan_dan_hasil_teruskan_ke_sponsor_dan_ubah_event_dilaporkan(): void
+    {
+        $event = $this->createFinishedEvent('Festival Literasi Sekolah', 6000000, false);
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.keuangan', $event), [
+            'aksi' => 'kirim',
+            'items' => [[
+                'uraian' => 'Pengadaan Buku Bacaan',
+                'nominal' => 6000000,
+                'bukti' => UploadedFile::fake()->create('nota-buku.pdf', 150, 'application/pdf'),
+            ]],
+        ])->assertSessionHas('success');
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'kirim',
+            'metode_pelaporan' => 'dokumen',
+            'berkas_laporan' => UploadedFile::fake()->create('LPJ-Literasi.pdf', 300, 'application/pdf'),
+        ])->assertSessionHas('success');
+
+        $keuangan = Report::where('event_id', $event->id)->where('jenis', 'keuangan')->firstOrFail();
+        $hasil = Report::where('event_id', $event->id)->where('jenis', 'hasil_program')->firstOrFail();
+        $item = $keuangan->items()->firstOrFail();
+
+        $this->actingAs($this->adminUser)->post(route('admin.pelaporan.verifikasi', [$event, $keuangan]), [
+            'keputusan' => 'Disetujui',
+        ])->assertSessionHas('success');
+
+        $this->actingAs($this->adminUser)->post(route('admin.pelaporan.verifikasi', [$event, $hasil]), [
+            'keputusan' => 'Disetujui',
+        ])->assertSessionHas('success');
+
+        $keuangan->refresh();
+        $hasil->refresh();
+        $item->refresh();
+
+        $this->assertSame('Dikirim', $keuangan->status);
+        $this->assertSame('Disetujui', $keuangan->status_verifikasi_admin);
+        $this->assertSame($this->adminUser->id, $keuangan->verified_by);
+        $this->assertNotNull($keuangan->verified_at);
+        $this->assertNotNull($keuangan->tanggal_kirim);
+        $this->assertSame('Valid', $item->status_admin);
+
+        $this->assertSame('Dikirim', $hasil->status);
+        $this->assertSame('Disetujui', $hasil->status_verifikasi_admin);
+        $this->assertSame('Dilaporkan', $event->fresh()->status);
+
+        $this->assertDatabaseHas('notifications', ['user_id' => $this->sponsorUser->id]);
+
+        // Sponsor kini dapat melihat laporan, membuka berkas, dan menanggapi
+        $this->actingAs($this->sponsorUser)->get(route('sponsor.laporan.show', $event))
+            ->assertOk()
+            ->assertSee('Pengadaan Buku Bacaan')
+            ->assertSee('LPJ-Literasi.pdf');
+
+        $this->actingAs($this->sponsorUser)->get(route('files.show', ['jenis' => 'bukti', 'id' => $item->id]))->assertOk();
+        $this->actingAs($this->sponsorUser)->get(route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id]))->assertOk();
+
+        $this->actingAs($this->sponsorUser)->post(route('sponsor.laporan.tanggapi', $hasil), [
+            'status' => 'Diterima',
+        ])->assertSessionHas('success');
+
+        $this->assertSame('Diterima', $hasil->fresh()->status);
+    }
+
+    public function test_non_admin_ditolak_memverifikasi_laporan(): void
+    {
+        $event = $this->createFinishedEvent('Uji Otorisasi Verifikasi', 2000000, false);
+        $hasil = Report::create([
+            'event_id' => $event->id,
+            'jenis' => 'hasil_program',
+            'status' => 'Menunggu Verifikasi',
+        ]);
+
+        $this->post(route('admin.pelaporan.verifikasi', [$event, $hasil]), ['keputusan' => 'Disetujui'])
+            ->assertRedirect(route('login'));
+        $this->actingAs($this->organizerUser)->post(route('admin.pelaporan.verifikasi', [$event, $hasil]), ['keputusan' => 'Disetujui'])
+            ->assertForbidden();
+        $this->actingAs($this->sponsorUser)->post(route('admin.pelaporan.verifikasi', [$event, $hasil]), ['keputusan' => 'Disetujui'])
+            ->assertForbidden();
+    }
 }

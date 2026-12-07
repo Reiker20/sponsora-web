@@ -21,6 +21,7 @@ class LaporanHasilProgramTest extends TestCase
     private const RINGKASAN = 'Kegiatan berlangsung lancar dengan 120 peserta dari 15 sekolah.';
     private const CAPAIAN = 'Seluruh target tercapai: 120 siswa mengikuti pelatihan dan 90 persen lulus asesmen akhir.';
 
+    private User $adminUser;
     private User $organizerUser;
     private OrganizerProfile $organizerProfile;
     private User $sponsorUser;
@@ -32,6 +33,7 @@ class LaporanHasilProgramTest extends TestCase
         parent::setUp();
         Storage::fake('local');
 
+        $this->adminUser = User::factory()->create(['role' => 'admin', 'status_verifikasi' => 'Terverifikasi']);
         $this->organizerUser = User::factory()->create(['role' => 'organizer', 'status_verifikasi' => 'Terverifikasi']);
         $this->organizerProfile = OrganizerProfile::create([
             'user_id' => $this->organizerUser->id,
@@ -92,6 +94,16 @@ class LaporanHasilProgramTest extends TestCase
         return Report::where('event_id', $event->id)->where('jenis', 'hasil_program')->firstOrFail();
     }
 
+    private function setujuiHasilOlehAdmin(Event $event): Report
+    {
+        $laporan = $this->laporanHasil($event);
+        $this->actingAs($this->adminUser)->post(route('admin.pelaporan.verifikasi', [$event, $laporan]), [
+            'keputusan' => 'Disetujui',
+        ])->assertSessionHas('success');
+
+        return $laporan->fresh();
+    }
+
     public function test_organizer_dapat_menyimpan_draft_dengan_dokumentasi(): void
     {
         $event = $this->buatEvent();
@@ -125,6 +137,11 @@ class LaporanHasilProgramTest extends TestCase
         $this->kirimHasil($event)->assertSessionHas('success');
 
         $laporan = $this->laporanHasil($event);
+        $this->assertSame('Menunggu Verifikasi', $laporan->status);
+        $this->assertDatabaseHas('notifications', ['user_id' => $this->adminUser->id]);
+        $this->assertDatabaseMissing('notifications', ['user_id' => $this->sponsorUser->id]);
+
+        $laporan = $this->setujuiHasilOlehAdmin($event);
         $this->assertSame('Dikirim', $laporan->status);
         $this->assertNotNull($laporan->tanggal_kirim);
         $this->assertDatabaseHas('notifications', ['user_id' => $this->sponsorUser->id]);
@@ -222,6 +239,13 @@ class LaporanHasilProgramTest extends TestCase
 
         $this->actingAs($this->sponsorUser)->get(route('sponsor.laporan.show', $event))
             ->assertOk()
+            ->assertSee('belum dikirim oleh pihak Organizer')
+            ->assertDontSee(self::RINGKASAN);
+
+        $this->setujuiHasilOlehAdmin($event);
+
+        $this->actingAs($this->sponsorUser)->get(route('sponsor.laporan.show', $event))
+            ->assertOk()
             ->assertSee(self::RINGKASAN)
             ->assertSee(self::CAPAIAN);
     }
@@ -233,6 +257,9 @@ class LaporanHasilProgramTest extends TestCase
         $this->kirimHasil($event, ['dokumentasi' => UploadedFile::fake()->create('dokumentasi.pdf', 100, 'application/pdf')]);
         $laporan = $this->laporanHasil($event);
         $url = route('files.show', ['jenis' => 'dokumentasi', 'id' => $laporan->id]);
+
+        $this->actingAs($this->sponsorUser)->get($url)->assertForbidden();
+        $this->setujuiHasilOlehAdmin($event);
 
         $sponsorLain = User::factory()->create(['role' => 'sponsor', 'status_verifikasi' => 'Terverifikasi']);
         SponsorProfile::create([
@@ -263,7 +290,7 @@ class LaporanHasilProgramTest extends TestCase
     {
         $event = $this->buatEvent();
         $this->kirimHasil($event);
-        $laporan = $this->laporanHasil($event);
+        $laporan = $this->setujuiHasilOlehAdmin($event);
 
         $this->actingAs($this->sponsorUser)->post(route('sponsor.laporan.tanggapi', $laporan), [
             'status' => 'Perlu Revisi',
@@ -281,7 +308,9 @@ class LaporanHasilProgramTest extends TestCase
         $this->kirimHasil($event, ['capaian_hasil' => self::CAPAIAN.' Rincian peserta per sekolah terlampir.'])
             ->assertSessionHas('success');
 
-        $laporan->refresh();
+        $this->assertSame('Menunggu Verifikasi', $laporan->fresh()->status);
+
+        $laporan = $this->setujuiHasilOlehAdmin($event);
         $this->assertSame('Dikirim', $laporan->status);
         $this->assertSame(0, $laporan->reviews()->count());
     }
@@ -292,7 +321,152 @@ class LaporanHasilProgramTest extends TestCase
         Report::create(['event_id' => $event->id, 'jenis' => 'keuangan', 'status' => 'Dikirim', 'tanggal_kirim' => now()]);
 
         $this->kirimHasil($event);
+        $this->assertSame('Selesai', $event->fresh()->status);
+
+        $this->setujuiHasilOlehAdmin($event);
 
         $this->assertSame('Dilaporkan', $event->fresh()->status);
+    }
+
+    public function test_organizer_dapat_menyimpan_draft_mode_dokumen_pdf(): void
+    {
+        $event = $this->buatEvent();
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'draft',
+            'metode_pelaporan' => 'dokumen',
+            'ringkasan' => 'Pengantar singkat untuk draft LPJ PDF.',
+            'berkas_laporan' => UploadedFile::fake()->create('LPJ-Kegiatan-2027.pdf', 500, 'application/pdf'),
+        ])->assertSessionHas('success');
+
+        $laporan = $this->laporanHasil($event);
+        $this->assertSame('Draft', $laporan->status);
+        $this->assertSame('dokumen', $laporan->metode_pelaporan);
+        $this->assertSame('LPJ-Kegiatan-2027.pdf', $laporan->berkas_laporan_nama);
+        $this->assertGreaterThan(0, $laporan->berkas_laporan_ukuran);
+        Storage::disk('local')->assertExists($laporan->berkas_laporan);
+    }
+
+    public function test_organizer_dapat_mengirim_laporan_mode_dokumen_pdf_tanpa_narasi_panjang(): void
+    {
+        $event = $this->buatEvent();
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'kirim',
+            'metode_pelaporan' => 'dokumen',
+            'berkas_laporan' => UploadedFile::fake()->create('LPJ-Resmi.pdf', 800, 'application/pdf'),
+        ])->assertSessionHas('success');
+
+        $laporan = $this->laporanHasil($event);
+        $this->assertSame('Menunggu Verifikasi', $laporan->status);
+        $this->assertSame('dokumen', $laporan->metode_pelaporan);
+        $this->assertDatabaseHas('notifications', ['user_id' => $this->adminUser->id]);
+        $this->assertDatabaseMissing('notifications', ['user_id' => $this->sponsorUser->id]);
+
+        $laporan = $this->setujuiHasilOlehAdmin($event);
+        $this->assertSame('Dikirim', $laporan->status);
+        $this->assertNotNull($laporan->tanggal_kirim);
+        $this->assertDatabaseHas('notifications', ['user_id' => $this->sponsorUser->id]);
+
+        $this->actingAs($this->sponsorUser)->get(route('sponsor.laporan.show', $event))
+            ->assertOk()
+            ->assertSee('LPJ-Resmi.pdf')
+            ->assertSee('Unduh Dokumen');
+    }
+
+    public function test_kirim_mode_dokumen_wajib_unggah_berkas_pdf(): void
+    {
+        $event = $this->buatEvent();
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'kirim',
+            'metode_pelaporan' => 'dokumen',
+        ])->assertSessionHasErrors('berkas_laporan');
+
+        $this->assertSame('Draft', $this->laporanHasil($event)->status);
+    }
+
+    public function test_berkas_laporan_mode_dokumen_harus_pdf_maks_10mb(): void
+    {
+        $event = $this->buatEvent();
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'kirim',
+            'metode_pelaporan' => 'dokumen',
+            'berkas_laporan' => UploadedFile::fake()->create('laporan.jpg', 200, 'image/jpeg'),
+        ])->assertSessionHasErrors('berkas_laporan');
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'kirim',
+            'metode_pelaporan' => 'dokumen',
+            'berkas_laporan' => UploadedFile::fake()->create('terlalu-besar.pdf', 11000, 'application/pdf'),
+        ])->assertSessionHasErrors('berkas_laporan');
+
+        $this->assertSame('Draft', $this->laporanHasil($event)->status);
+    }
+
+    public function test_mengganti_berkas_laporan_pdf_menghapus_berkas_lama(): void
+    {
+        $event = $this->buatEvent();
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'draft',
+            'metode_pelaporan' => 'dokumen',
+            'berkas_laporan' => UploadedFile::fake()->create('lama.pdf', 100, 'application/pdf'),
+        ]);
+        $lama = $this->laporanHasil($event)->berkas_laporan;
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'draft',
+            'metode_pelaporan' => 'dokumen',
+            'berkas_laporan' => UploadedFile::fake()->create('baru.pdf', 150, 'application/pdf'),
+        ]);
+        $laporanBaru = $this->laporanHasil($event);
+
+        $this->assertNotSame($lama, $laporanBaru->berkas_laporan);
+        $this->assertSame('baru.pdf', $laporanBaru->berkas_laporan_nama);
+        Storage::disk('local')->assertMissing($lama);
+        Storage::disk('local')->assertExists($laporanBaru->berkas_laporan);
+    }
+
+    public function test_berkas_laporan_hasil_hanya_dapat_dibuka_dan_diunduh_pihak_berhak(): void
+    {
+        $event = $this->buatEvent();
+
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'draft',
+            'metode_pelaporan' => 'dokumen',
+            'berkas_laporan' => UploadedFile::fake()->create('LPJ-Resmi.pdf', 100, 'application/pdf'),
+        ]);
+        $laporan = $this->laporanHasil($event);
+        $url = route('files.show', ['jenis' => 'laporan_hasil', 'id' => $laporan->id]);
+
+        // Saat masih Draft, sponsor belum boleh mengakses
+        $this->actingAs($this->sponsorUser)->get($url)->assertForbidden();
+
+        // Ajukan ke Admin -> sponsor tetap belum bisa akses sebelum disetujui Admin
+        $this->actingAs($this->organizerUser)->post(route('organizer.laporan.hasil', $event), [
+            'aksi' => 'kirim',
+            'metode_pelaporan' => 'dokumen',
+        ])->assertSessionHas('success');
+
+        $this->actingAs($this->sponsorUser)->get($url)->assertForbidden();
+
+        // Admin menyetujui laporan -> diteruskan ke Sponsor
+        $this->setujuiHasilOlehAdmin($event);
+
+        $sponsorLain = User::factory()->create(['role' => 'sponsor', 'status_verifikasi' => 'Terverifikasi']);
+        SponsorProfile::create([
+            'user_id' => $sponsorLain->id, 'nama_perusahaan' => 'PT Lain', 'nib' => '999', 'fokus_csr' => 'Sosial', 'kontak' => '0811',
+        ]);
+
+        $this->actingAs($this->organizerUser)->get($url)->assertOk();
+        $this->actingAs($this->sponsorUser)->get($url)->assertOk();
+        $this->actingAs($this->adminUser)->get($url)->assertOk();
+        $this->actingAs($sponsorLain)->get($url)->assertForbidden();
+
+        $download = $this->actingAs($this->sponsorUser)->get($url.'?download=1');
+        $download->assertOk();
+        $this->assertStringContainsString('LPJ-Resmi.pdf', (string) $download->headers->get('Content-Disposition'));
     }
 }

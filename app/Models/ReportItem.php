@@ -11,7 +11,10 @@ class ReportItem extends Model
         'status_admin', 'catatan_admin', 'diperiksa_oleh', 'tanggal_diperiksa',
     ];
 
-    protected $casts = ['tanggal_diperiksa' => 'datetime'];
+    protected $casts = [
+        'nominal' => 'decimal:2',
+        'tanggal_diperiksa' => 'datetime',
+    ];
 
     public function report()
     {

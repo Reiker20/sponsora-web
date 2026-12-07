@@ -120,7 +120,7 @@ class SponsorController extends Controller
             'bank_account_id' => 'required|exists:bank_accounts,id',
             'nama_pengirim' => 'nullable|string|max:100',
             'tanggal_transfer' => 'nullable|date|before_or_equal:today',
-            'nominal' => 'required|numeric|min:10000|max:100000000000',
+            'nominal' => 'required|numeric|decimal:0,2|min:10000|max:100000000000',
             'bentuk_dukungan' => 'nullable|string|max:60',
             'catatan' => 'nullable|string|max:500',
             'bukti_pembayaran' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
@@ -215,7 +215,7 @@ class SponsorController extends Controller
                 'bank_account_id' => $rekening?->id,
                 'rekening_tujuan' => $rekening?->label() ?? 'Rekening Resmi Platform Sponsora',
                 'nama_pengirim' => $sponsor->nama_perusahaan,
-                'nominal_transfer' => (int) ($commitment->nominal_klaim ?? $commitment->nominal),
+                'nominal_transfer' => (float) ($commitment->nominal_klaim ?? $commitment->nominal),
                 'tanggal_transfer' => now()->toDateString(),
                 'bukti_transfer' => $path,
                 'status' => 'Menunggu Verifikasi',
@@ -324,7 +324,7 @@ class SponsorController extends Controller
     public function tanggapi(Request $request, Report $report)
     {
         $event = $report->event;
-        abort_unless($report->status !== 'Draft'
+        abort_unless($report->isSent()
             && $event->commitments()->where('sponsor_id', $this->me()->id)->where('status', 'Diterima')->where('nominal', '>', 0)->exists(), 403);
 
         $data = $request->validate([
@@ -406,7 +406,7 @@ class SponsorController extends Controller
         $data = $request->validate([
             'bank_account_id' => 'required|exists:bank_accounts,id',
             'nama_pengirim' => 'required|string|max:100',
-            'nominal_transfer' => 'required|integer|min:1|max:100000000000',
+            'nominal_transfer' => 'required|numeric|decimal:0,2|min:1|max:100000000000',
             'tanggal_transfer' => 'required|date|before_or_equal:today',
             'bukti_transfer' => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120',
         ], [
@@ -462,7 +462,7 @@ class SponsorController extends Controller
 
         $ringkasan = [
             'jumlah' => (clone $dasar)->count(),
-            'total' => (int) (clone $dasar)->sum('nominal'),
+            'total' => (float) (clone $dasar)->sum('nominal'),
         ];
 
         $invoices = (clone $dasar)

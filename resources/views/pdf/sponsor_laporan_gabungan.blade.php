@@ -696,6 +696,39 @@
       <strong>Laporan Hasil Program Belum Tersedia.</strong><br>
       Laporan hasil program belum dikirimkan oleh pihak Penyelenggara hingga tanggal cetak dokumen ini ({{ $printedAt }}).
     </div>
+  @elseif($hasil->isDocumentMode())
+    <div class="narrative-block">
+      <div class="narrative-heading">2.1 Dokumen Laporan Hasil Program (PDF Resmi)</div>
+      <p class="narrative-body">
+        @if($hasil->berkas_laporan)
+          <span class="badge badge-success">Dokumen PDF Terlampir</span>
+          <span style="margin-left: 6px; font-size: 8.6pt; color: #1F2937;">
+            <strong>{{ $hasil->berkas_laporan_nama ?? basename($hasil->berkas_laporan) }}</strong>
+            @if($hasil->formattedLaporanSize()) ({{ $hasil->formattedLaporanSize() }}) @endif
+          </span>
+          <br>
+          <span style="font-size: 8.2pt; color: #4B5563;">
+            Laporan hasil program disampaikan sebagai dokumen PDF lengkap oleh pihak penyelenggara dan dapat diakses atau diunduh secara privat melalui portal Sponsora.
+          </span>
+        @else
+          <span class="badge badge-muted">Dokumen PDF Belum Tersedia</span>
+        @endif
+      </p>
+    </div>
+
+    @if(filled($hasil->ringkasan))
+      <div class="narrative-block">
+        <div class="narrative-heading">2.2 Catatan / Ringkasan Pengantar Penyelenggara</div>
+        <p class="narrative-body">{!! nl2br(e($hasil->ringkasan)) !!}</p>
+      </div>
+    @endif
+
+    @if($reviewHasil?->catatan)
+      <div class="review-note-box">
+        <strong style="color: #17402F;">Catatan Evaluasi Sponsor (Laporan Hasil Program):</strong><br>
+        {!! nl2br(e($reviewHasil->catatan)) !!}
+      </div>
+    @endif
   @else
     <div class="narrative-block">
       <div class="narrative-heading">2.1 Ringkasan Pelaksanaan</div>

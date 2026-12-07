@@ -6,15 +6,73 @@ use Illuminate\Database\Eloquent\Model;
 
 class Report extends Model
 {
-    protected $fillable = ['event_id', 'jenis', 'ringkasan', 'capaian_hasil', 'kendala', 'berkas_dokumentasi', 'status', 'tanggal_kirim'];
-    protected $casts = ['tanggal_kirim' => 'datetime'];
+    protected $fillable = [
+        'event_id',
+        'jenis',
+        'metode_pelaporan',
+        'ringkasan',
+        'capaian_hasil',
+        'kendala',
+        'berkas_dokumentasi',
+        'berkas_laporan',
+        'berkas_laporan_nama',
+        'berkas_laporan_ukuran',
+        'status',
+        'status_verifikasi_admin',
+        'catatan_admin',
+        'verified_by',
+        'verified_at',
+        'tanggal_kirim',
+    ];
 
-    public function event()   { return $this->belongsTo(Event::class); }
-    public function items()   { return $this->hasMany(ReportItem::class); }
-    public function reviews() { return $this->hasMany(ReportReview::class); }
+    protected $casts = [
+        'tanggal_kirim' => 'datetime',
+        'verified_at' => 'datetime',
+        'berkas_laporan_ukuran' => 'integer',
+    ];
 
-    public function isEditable(): bool { return in_array($this->status, ['Draft', 'Perlu Revisi'], true); }
-    public function isSent(): bool     { return $this->status !== 'Draft'; }
+    public function event()    { return $this->belongsTo(Event::class); }
+    public function items()    { return $this->hasMany(ReportItem::class); }
+    public function reviews()  { return $this->hasMany(ReportReview::class); }
+    public function verifier() { return $this->belongsTo(User::class, 'verified_by'); }
+
+    public function isEditable(): bool        { return in_array($this->status, ['Draft', 'Perlu Revisi'], true); }
+    public function isPendingAdmin(): bool    { return $this->status === 'Menunggu Verifikasi'; }
+    public function isSubmitted(): bool       { return $this->status !== 'Draft'; }
+    public function isDocumentMode(): bool    { return $this->metode_pelaporan === 'dokumen'; }
+
+    public function isRejectedByAdmin(): bool
+    {
+        return $this->status === 'Perlu Revisi'
+            && $this->status_verifikasi_admin === 'Perlu Revisi';
+    }
+
+    /** Hanya true apabila sudah disetujui Admin dan berhak dilihat/ditinjau Sponsor. */
+    public function isSent(): bool
+    {
+        if (in_array($this->status, ['Draft', 'Menunggu Verifikasi'], true)) {
+            return false;
+        }
+
+        if ($this->isRejectedByAdmin()) {
+            return false;
+        }
+
+        return true;
+    }
+
+    public function formattedLaporanSize(): ?string
+    {
+        if (! $this->berkas_laporan_ukuran) {
+            return null;
+        }
+
+        if ($this->berkas_laporan_ukuran < 1048576) {
+            return number_format($this->berkas_laporan_ukuran / 1024, 0, ',', '.') . ' KB';
+        }
+
+        return number_format($this->berkas_laporan_ukuran / 1048576, 2, ',', '.') . ' MB';
+    }
 
     // public function totalPengeluaran(): int
     // {

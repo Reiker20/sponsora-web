@@ -194,7 +194,7 @@ class EndToEndAndAntiFraudTest extends TestCase
 
         $commitment = Commitment::where('event_id', $event->id)->firstOrFail();
         $payment = Payment::where('commitment_id', $commitment->id)->firstOrFail();
-        $this->assertSame(0, $event->fresh()->dana_terkumpul);
+        $this->assertSame(0.0, $event->fresh()->dana_terkumpul);
         $this->assertSame(0, $event->fresh()->mitra_count);
 
         // 4. Admin memeriksa bukti transfer di Verifikasi Dana & mengonfirmasi pembayaran
@@ -221,7 +221,7 @@ class EndToEndAndAntiFraudTest extends TestCase
         $this->assertSame('Terverifikasi', $commitment->status_pembayaran);
         $this->assertSame('Menunggu Penyaluran', $commitment->status_penyaluran);
         $this->assertStringStartsWith('INV-SPO-', $commitment->nomor_invoice);
-        $this->assertSame(10000000, $event->fresh()->dana_terkumpul);
+        $this->assertSame(10000000.0, $event->fresh()->dana_terkumpul);
         $this->assertSame(1, $event->fresh()->mitra_count);
 
         $this->assertDatabaseHas('notifications', [
@@ -269,7 +269,7 @@ class EndToEndAndAntiFraudTest extends TestCase
 
         $commitment->refresh();
         $this->assertSame('Disalurkan', $commitment->status_penyaluran);
-        $this->assertSame(10000000, $commitment->nominal_disalurkan);
+        $this->assertSame('10000000.00', $commitment->nominal_disalurkan);
 
         $this->actingAs($this->organizerUser)
             ->get(route('organizer.komitmen'))
@@ -277,7 +277,7 @@ class EndToEndAndAntiFraudTest extends TestCase
             ->assertSee('Disalurkan')
             ->assertSee('Lihat bukti penyaluran');
 
-        // 7. Organizer menandai event Selesai & mengirim Laporan Keuangan -> Sponsor sah dapat melihat laporan
+        // 7. Organizer menandai event Selesai & mengajukan Laporan Keuangan -> Admin verifikasi -> Sponsor sah dapat melihat laporan
         $this->actingAs($this->organizerUser)
             ->post(route('organizer.proposals.selesai', $event))
             ->assertSessionHas('success');
@@ -292,6 +292,20 @@ class EndToEndAndAntiFraudTest extends TestCase
                         'bukti' => UploadedFile::fake()->create('nota-sumur.pdf', 150, 'application/pdf'),
                     ],
                 ],
+            ])
+            ->assertSessionHas('success');
+
+        $keuangan = Report::where('event_id', $event->id)->where('jenis', 'keuangan')->firstOrFail();
+        $this->assertSame('Menunggu Verifikasi', $keuangan->status);
+
+        $this->actingAs($this->sponsorUser)
+            ->get(route('sponsor.laporan.show', $event))
+            ->assertOk()
+            ->assertDontSee('Pengeboran Sumur Bor Utama');
+
+        $this->actingAs($this->adminUser)
+            ->post(route('admin.pelaporan.verifikasi', [$event, $keuangan]), [
+                'keputusan' => 'Disetujui',
             ])
             ->assertSessionHas('success');
 
@@ -342,7 +356,7 @@ class EndToEndAndAntiFraudTest extends TestCase
         $commitment = Commitment::firstOrFail();
         $payment = Payment::firstOrFail();
 
-        $this->assertSame(0, $event->fresh()->dana_terkumpul);
+        $this->assertSame(0.0, $event->fresh()->dana_terkumpul);
         $this->actingAs($this->sponsorUser)->get(route('sponsor.inbox.show', $commitment))->assertNotFound();
         $this->actingAs($this->sponsorUser)->get(route('sponsor.inbox.download', $commitment))->assertNotFound();
 
@@ -355,11 +369,11 @@ class EndToEndAndAntiFraudTest extends TestCase
             ->assertSessionHas('success');
 
         $commitment->refresh();
-        $this->assertSame(50000000, $commitment->nominal_klaim);
-        $this->assertSame(150000, $commitment->nominal_tervalidasi);
-        $this->assertSame(150000, $commitment->nominal);
-        $this->assertSame(150000, $event->fresh()->dana_terkumpul);
-        $this->assertSame(150000, $event->fresh()->dana_terverifikasi);
+        $this->assertSame('50000000.00', $commitment->nominal_klaim);
+        $this->assertSame('150000.00', $commitment->nominal_tervalidasi);
+        $this->assertSame('150000.00', $commitment->nominal);
+        $this->assertSame(150000.0, $event->fresh()->dana_terkumpul);
+        $this->assertSame(150000.0, $event->fresh()->dana_terverifikasi);
 
         $this->actingAs($this->sponsorUser)
             ->get(route('sponsor.inbox.show', $commitment))
@@ -400,10 +414,10 @@ class EndToEndAndAntiFraudTest extends TestCase
             ->assertSessionHas('success');
 
         $commitment->refresh();
-        $this->assertSame(0, $commitment->nominal);
-        $this->assertSame(0, $commitment->nominal_tervalidasi);
+        $this->assertSame('0.00', $commitment->nominal);
+        $this->assertSame('0.00', $commitment->nominal_tervalidasi);
         $this->assertSame('Tidak Disalurkan', $commitment->status_penyaluran);
-        $this->assertSame(0, $event->fresh()->dana_terkumpul);
+        $this->assertSame(0.0, $event->fresh()->dana_terkumpul);
         $this->assertSame(0, $event->fresh()->mitra_count);
 
         // Tidak boleh disalurkan
@@ -453,7 +467,7 @@ class EndToEndAndAntiFraudTest extends TestCase
         $this->assertNull($c->nominal_tervalidasi);
         $this->assertNull($c->nomor_invoice);
         $this->assertNull($c->tanggal_validasi);
-        $this->assertSame(0, $event->fresh()->dana_terkumpul);
+        $this->assertSame(0.0, $event->fresh()->dana_terkumpul);
 
         $this->actingAs($this->sponsorUser)->get(route('sponsor.inbox.show', $c))->assertNotFound();
     }

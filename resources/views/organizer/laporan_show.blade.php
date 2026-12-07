@@ -10,7 +10,7 @@
 
 @section('content')
 <div x-data="{
-  tab: 'keuangan',
+  tab: '{{ ($errors->hasAny(['berkas_laporan', 'ringkasan', 'capaian_hasil', 'kendala', 'dokumentasi', 'metode_pelaporan']) || old('metode_pelaporan')) ? 'hasil' : 'keuangan' }}',
   previewUrl: null,
   previewTitle: '',
   modalOpen: false,
@@ -58,6 +58,24 @@
 
   {{-- ==================== TAB 1: LAPORAN KEUANGAN ==================== --}}
   <div x-show="tab === 'keuangan'" class="space-y-6">
+    @if($keuangan && $keuangan->isPendingAdmin())
+      <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 space-y-1">
+        <p class="font-bold text-sm">⏳ Menunggu Verifikasi Admin Sponsora</p>
+        <p>Laporan keuangan Anda sedang diperiksa oleh Admin (kelengkapan bukti nota &amp; rincian pengeluaran) dan akan diteruskan otomatis ke Sponsor setelah disetujui.</p>
+      </div>
+    @elseif($keuangan && $keuangan->isRejectedByAdmin())
+      <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900 space-y-1.5">
+        <p class="font-bold text-sm">⚠️ Admin Meminta Perbaikan Laporan Keuangan</p>
+        @if($keuangan->catatan_admin)
+          <p class="rounded-xl border border-rose-200 bg-white p-3 text-sm text-gray-800">{{ $keuangan->catatan_admin }}</p>
+        @endif
+        <p class="text-[11px] text-rose-700">
+          Diperiksa oleh {{ $keuangan->verifier?->name ?? 'Admin' }}
+          @if($keuangan->verified_at) · {{ $keuangan->verified_at->format('d M Y H:i') }} @endif
+        </p>
+      </div>
+    @endif
+
     {{-- Catatan Revisi dari Sponsor (Jika Ada) --}}
     @if($keuangan && $keuangan->status === 'Perlu Revisi')
       <div class="rounded-2xl border border-orange-200 bg-orange-50 p-4 text-xs text-orange-800 space-y-2">
@@ -99,7 +117,7 @@
 
     @php
       $isKeuanganEditable = ! $keuangan || $keuangan->isEditable();
-      $danaTerkumpul = (int) $event->dana_terkumpul;
+      $danaTerkumpul = (float) $event->dana_terkumpul;
 
       $oldItems = old('items');
       if (is_array($oldItems) && count($oldItems) > 0) {
@@ -352,13 +370,13 @@
                 </button>
                 <button type="submit" name="aksi" value="kirim" class="btn btn-primary btn-sm"
                         data-confirm-kicker="Laporan Keuangan"
-                        data-confirm-title="Kirim Laporan Keuangan ke Sponsor?"
-                        data-confirm="Laporan keuangan beserta seluruh bukti nota akan dikirim ke Sponsor pendana dan dikunci selama masa peninjauan."
+                        data-confirm-title="Ajukan Verifikasi Admin untuk Laporan Keuangan?"
+                        data-confirm="Laporan keuangan beserta seluruh bukti nota akan diperiksa oleh Admin Sponsora terlebih dahulu sebelum diteruskan ke Sponsor."
                         data-confirm-sponsor-label="Kegiatan"
                         data-confirm-sponsor="{{ $event->judul }}"
-                        data-confirm-btn="Ya, Kirim Laporan"
+                        data-confirm-btn="Ya, Ajukan Verifikasi"
                         data-confirm-variant="primary">
-                  Kirim ke Sponsor →
+                  Ajukan Verifikasi Admin →
                 </button>
               </div>
             </div>
@@ -458,6 +476,24 @@
       $isHasilEditable = ! $hasil || $hasil->isEditable();
     @endphp
 
+    @if($hasil && $hasil->isPendingAdmin())
+      <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 space-y-1">
+        <p class="font-bold text-sm">⏳ Menunggu Verifikasi Admin Sponsora</p>
+        <p>Laporan hasil program Anda sedang diperiksa oleh Admin dan akan diteruskan otomatis ke Sponsor setelah disetujui.</p>
+      </div>
+    @elseif($hasil && $hasil->isRejectedByAdmin())
+      <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900 space-y-1.5">
+        <p class="font-bold text-sm">⚠️ Admin Meminta Perbaikan Laporan Hasil Program</p>
+        @if($hasil->catatan_admin)
+          <p class="rounded-xl border border-rose-200 bg-white p-3 text-sm text-gray-800">{{ $hasil->catatan_admin }}</p>
+        @endif
+        <p class="text-[11px] text-rose-700">
+          Diperiksa oleh {{ $hasil->verifier?->name ?? 'Admin' }}
+          @if($hasil->verified_at) · {{ $hasil->verified_at->format('d M Y H:i') }} @endif
+        </p>
+      </div>
+    @endif
+
     {{-- Catatan revisi dan tanggapan Sponsor untuk laporan hasil program --}}
     @if($hasil && $hasil->reviews->isNotEmpty())
       @if($hasil->status === 'Perlu Revisi')
@@ -487,79 +523,222 @@
     @endif
 
     @if($isHasilEditable)
-      <form method="POST" action="{{ route('organizer.laporan.hasil', $event) }}" enctype="multipart/form-data" class="card space-y-4">
+      @php
+        $initialMetode = old('metode_pelaporan', ($hasil && ($hasil->metode_pelaporan === 'dokumen' || filled($hasil->berkas_laporan)))
+            ? 'dokumen'
+            : ($hasil && (filled($hasil->ringkasan) || filled($hasil->capaian_hasil) || filled($hasil->berkas_dokumentasi))
+                ? 'form'
+                : 'dokumen'));
+      @endphp
+      <form method="POST" action="{{ route('organizer.laporan.hasil', $event) }}" enctype="multipart/form-data"
+            x-data="{ metode: '{{ $initialMetode }}' }" class="card space-y-5">
         @csrf
-        <div>
-          <label class="label">Ringkasan Pelaksanaan Program *</label>
-          <textarea name="ringkasan" rows="4" class="input" placeholder="Jelaskan secara garis besar bagaimana kegiatan berlangsung...">{{ old('ringkasan', $hasil?->ringkasan) }}</textarea>
+        <input type="hidden" name="metode_pelaporan" :value="metode">
+
+        {{-- Pilihan Metode Pelaporan --}}
+        <div class="rounded-xl border border-gray-200 bg-gray-50/80 p-3 space-y-2">
+          <p class="text-xs font-semibold text-gray-600">Pilih Metode Penyampaian Laporan Hasil Program:</p>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <button type="button" @click="metode = 'dokumen'"
+                    :class="metode === 'dokumen'
+                      ? 'border-brand bg-white text-brand ring-1 ring-brand shadow-sm'
+                      : 'border-gray-200 bg-white/60 text-gray-600 hover:bg-white'"
+                    class="flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition">
+              <span class="text-base leading-none mt-0.5">📄</span>
+              <div>
+                <span class="block text-sm font-bold">Unggah Dokumen Laporan (PDF)</span>
+                <span class="block text-[11px] font-normal opacity-80">Cocok jika panitia sudah memiliki file LPJ/Laporan PDF utuh (maks. 10 MB).</span>
+              </div>
+            </button>
+            <button type="button" @click="metode = 'form'"
+                    :class="metode === 'form'
+                      ? 'border-brand bg-white text-brand ring-1 ring-brand shadow-sm'
+                      : 'border-gray-200 bg-white/60 text-gray-600 hover:bg-white'"
+                    class="flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition">
+              <span class="text-base leading-none mt-0.5">✍️</span>
+              <div>
+                <span class="block text-sm font-bold">Tulis Langsung di Form Web</span>
+                <span class="block text-[11px] font-normal opacity-80">Isi ringkasan pelaksanaan, capaian hasil, dan kendala langsung di portal.</span>
+              </div>
+            </button>
+          </div>
         </div>
 
-        <div>
-          <label class="label">Capaian Hasil &amp; Dampak Positif *</label>
-          <textarea name="capaian_hasil" rows="4" class="input" placeholder="Uraikan jumlah penerima manfaat, target output yang tercapai...">{{ old('capaian_hasil', $hasil?->capaian_hasil) }}</textarea>
-        </div>
-
-        <div>
-          <label class="label">Evaluasi &amp; Kendala Lapangan (Opsional)</label>
-          <textarea name="kendala" rows="3" class="input" placeholder="Catatan kendala yang dialami serta solusinya...">{{ old('kendala', $hasil?->kendala) }}</textarea>
-        </div>
-
-        <div>
-          <label class="label">Unggah Berkas Dokumentasi Program (PDF/JPG/PNG maks 5 MB)</label>
-          @if($hasil?->berkas_dokumentasi)
-            <div class="mb-2">
-              <button type="button" @click="openPreview('{{ route('files.show', ['jenis' => 'dokumentasi', 'id' => $hasil->id]) }}', 'Dokumentasi Program')"
-                      class="text-xs font-semibold text-brand underline">
-                📄 Lihat Berkas Dokumentasi Tersimpan
-              </button>
+        {{-- MODE 1: UNGGAH DOKUMEN PDF --}}
+        <div x-show="metode === 'dokumen'" x-cloak class="space-y-4">
+          <div class="rounded-xl border border-dashed border-brand/30 bg-brand-50/30 p-4 space-y-3">
+            <div>
+              <label class="label">Dokumen Laporan Hasil Program / LPJ (PDF, maks 10 MB) *</label>
+              <p class="text-xs text-gray-500">Unggah dokumen LPJ atau laporan hasil kegiatan lengkap dalam format PDF. Sponsor dapat langsung membaca dan mengunduh dokumen ini.</p>
             </div>
-          @endif
-          <input type="file" name="dokumentasi" accept="image/jpeg,image/png,application/pdf" class="input !p-2 text-xs">
+
+            @if($hasil?->berkas_laporan)
+              <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5">
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-emerald-800 truncate">
+                    ✅ {{ $hasil->berkas_laporan_nama ?? basename($hasil->berkas_laporan) }}
+                  </p>
+                  <p class="text-[11px] text-gray-500">
+                    Berkas tersimpan
+                    @if($hasil->formattedLaporanSize()) · {{ $hasil->formattedLaporanSize() }} @endif
+                  </p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button"
+                          @click="openPreview('{{ route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id]) }}', 'Laporan Hasil Program')"
+                          class="btn btn-outline btn-sm !py-1 text-xs">
+                    🔎 Pratinjau PDF
+                  </button>
+                  <a href="{{ route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id, 'download' => 1]) }}"
+                     class="btn btn-outline btn-sm !py-1 text-xs">
+                    ⬇️ Unduh PDF
+                  </a>
+                </div>
+              </div>
+            @endif
+
+            <input type="file" name="berkas_laporan" accept="application/pdf"
+                   :disabled="metode !== 'dokumen'" class="input !p-2 text-xs bg-white">
+            @error('berkas_laporan') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+          </div>
+
+          <div>
+            <label class="label">Catatan / Ringkasan Pengantar untuk Sponsor (Opsional)</label>
+            <textarea name="ringkasan" rows="3" :disabled="metode !== 'dokumen'" class="input"
+                      placeholder="Tambahkan pengantar singkat atau poin highlight untuk Sponsor jika diperlukan...">{{ old('ringkasan', $hasil?->ringkasan) }}</textarea>
+            @error('ringkasan') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+          </div>
+        </div>
+
+        {{-- MODE 2: TULIS LANGSUNG DI FORM WEB --}}
+        <div x-show="metode === 'form'" x-cloak class="space-y-4">
+          <div>
+            <label class="label">Ringkasan Pelaksanaan Program *</label>
+            <textarea name="ringkasan" rows="4" :disabled="metode !== 'form'" class="input"
+                      placeholder="Jelaskan secara garis besar bagaimana kegiatan berlangsung...">{{ old('ringkasan', $hasil?->ringkasan) }}</textarea>
+            @error('ringkasan') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+          </div>
+
+          <div>
+            <label class="label">Capaian Hasil &amp; Dampak Positif *</label>
+            <textarea name="capaian_hasil" rows="4" :disabled="metode !== 'form'" class="input"
+                      placeholder="Uraikan jumlah penerima manfaat, target output yang tercapai...">{{ old('capaian_hasil', $hasil?->capaian_hasil) }}</textarea>
+            @error('capaian_hasil') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+          </div>
+
+          <div>
+            <label class="label">Evaluasi &amp; Kendala Lapangan (Opsional)</label>
+            <textarea name="kendala" rows="3" :disabled="metode !== 'form'" class="input"
+                      placeholder="Catatan kendala yang dialami serta solusinya...">{{ old('kendala', $hasil?->kendala) }}</textarea>
+            @error('kendala') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+          </div>
+
+          <div>
+            <label class="label">Unggah Berkas Dokumentasi Program (PDF/JPG/PNG maks 5 MB)</label>
+            @if($hasil?->berkas_dokumentasi)
+              <div class="mb-2">
+                <button type="button" @click="openPreview('{{ route('files.show', ['jenis' => 'dokumentasi', 'id' => $hasil->id]) }}', 'Dokumentasi Program')"
+                        class="text-xs font-semibold text-brand underline">
+                  📄 Lihat Berkas Dokumentasi Tersimpan
+                </button>
+              </div>
+            @endif
+            <input type="file" name="dokumentasi" accept="image/jpeg,image/png,application/pdf"
+                   :disabled="metode !== 'form'" class="input !p-2 text-xs">
+            @error('dokumentasi') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+          </div>
         </div>
 
         <div class="pt-4 border-t border-gray-100 flex justify-end gap-2">
           <button type="submit" name="aksi" value="draft" class="btn btn-outline btn-sm">Simpan Draft</button>
           <button type="submit" name="aksi" value="kirim" class="btn btn-primary btn-sm"
                   data-confirm-kicker="Laporan Hasil Program"
-                  data-confirm-title="Kirim Laporan Hasil Program?"
-                  data-confirm="Laporan capaian hasil dan dokumentasi kegiatan akan dikirimkan ke seluruh Sponsor pendana untuk ditinjau."
+                  data-confirm-title="Ajukan Verifikasi Admin untuk Laporan Hasil?"
+                  data-confirm="Laporan hasil program dan dokumentasi kegiatan akan diperiksa oleh Admin Sponsora terlebih dahulu sebelum diteruskan ke Sponsor."
                   data-confirm-sponsor-label="Kegiatan"
                   data-confirm-sponsor="{{ $event->judul }}"
-                  data-confirm-btn="Ya, Kirim Laporan"
+                  data-confirm-btn="Ya, Ajukan Verifikasi"
                   data-confirm-variant="primary">
-            Kirim ke Sponsor →
+            Ajukan Verifikasi Admin →
           </button>
         </div>
       </form>
     @else
-      <div class="card space-y-4">
-        <div class="flex items-center justify-between border-b border-gray-100 pb-3">
-          <h3 class="font-bold text-gray-800">Laporan Hasil Program</h3>
-          <x-badge :s="$hasil->status"/>
+      @if($hasil->isDocumentMode())
+        <div class="card space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+            <div class="flex items-center gap-2">
+              <h3 class="font-bold text-gray-800">Laporan Hasil Program</h3>
+              <span class="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand">Dokumen PDF</span>
+            </div>
+            <x-badge :s="$hasil->status"/>
+          </div>
+
+          @if(filled($hasil->ringkasan))
+            <div>
+              <span class="text-xs font-semibold text-gray-500">Catatan / Ringkasan Pengantar:</span>
+              <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->ringkasan }}</p>
+            </div>
+          @endif
+
+          @if($hasil->berkas_laporan)
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3.5">
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-gray-800 truncate">
+                  📄 {{ $hasil->berkas_laporan_nama ?? basename($hasil->berkas_laporan) }}
+                </p>
+                <p class="text-xs text-gray-500">
+                  Dokumen Laporan Hasil Program (PDF)
+                  @if($hasil->formattedLaporanSize()) · {{ $hasil->formattedLaporanSize() }} @endif
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button"
+                        @click="openPreview('{{ route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id]) }}', 'Laporan Hasil Program')"
+                        class="btn btn-outline btn-sm">
+                  🔎 Pratinjau Layar Penuh
+                </button>
+                <a href="{{ route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id, 'download' => 1]) }}"
+                   class="btn btn-primary btn-sm">
+                  ⬇️ Unduh PDF
+                </a>
+              </div>
+            </div>
+
+            <iframe src="{{ route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id]) }}"
+                    class="w-full h-[520px] rounded-xl border border-gray-200 bg-gray-50"></iframe>
+          @endif
         </div>
-        <div>
-          <span class="text-xs font-semibold text-gray-500">Ringkasan Pelaksanaan:</span>
-          <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->ringkasan }}</p>
-        </div>
-        <div>
-          <span class="text-xs font-semibold text-gray-500">Capaian Hasil:</span>
-          <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->capaian_hasil }}</p>
-        </div>
-        @if($hasil->kendala)
+      @else
+        <div class="card space-y-4">
+          <div class="flex items-center justify-between border-b border-gray-100 pb-3">
+            <h3 class="font-bold text-gray-800">Laporan Hasil Program</h3>
+            <x-badge :s="$hasil->status"/>
+          </div>
           <div>
-            <span class="text-xs font-semibold text-gray-500">Kendala Lapangan:</span>
-            <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->kendala }}</p>
+            <span class="text-xs font-semibold text-gray-500">Ringkasan Pelaksanaan:</span>
+            <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->ringkasan }}</p>
           </div>
-        @endif
-        @if($hasil->berkas_dokumentasi)
-          <div class="pt-2">
-            <button type="button" @click="openPreview('{{ route('files.show', ['jenis' => 'dokumentasi', 'id' => $hasil->id]) }}', 'Dokumentasi Program')"
-                    class="btn btn-outline btn-sm">
-              📄 Buka Berkas Dokumentasi
-            </button>
+          <div>
+            <span class="text-xs font-semibold text-gray-500">Capaian Hasil:</span>
+            <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->capaian_hasil }}</p>
           </div>
-        @endif
-      </div>
+          @if($hasil->kendala)
+            <div>
+              <span class="text-xs font-semibold text-gray-500">Kendala Lapangan:</span>
+              <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->kendala }}</p>
+            </div>
+          @endif
+          @if($hasil->berkas_dokumentasi)
+            <div class="pt-2">
+              <button type="button" @click="openPreview('{{ route('files.show', ['jenis' => 'dokumentasi', 'id' => $hasil->id]) }}', 'Dokumentasi Program')"
+                      class="btn btn-outline btn-sm">
+                📄 Buka Berkas Dokumentasi
+              </button>
+            </div>
+          @endif
+        </div>
+      @endif
     @endif
   </div>
 

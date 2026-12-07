@@ -194,19 +194,19 @@ class DirectDonationInvoiceTest extends TestCase
         $commitment = Commitment::firstOrFail();
         $payment = Payment::firstOrFail();
 
-        $this->assertSame(5000000, $commitment->nominal);
-        $this->assertSame(5000000, $commitment->nominal_klaim);
+        $this->assertSame('5000000.00', $commitment->nominal);
+        $this->assertSame('5000000.00', $commitment->nominal_klaim);
         $this->assertNull($commitment->nominal_tervalidasi);
         $this->assertSame('Menunggu Tanggapan', $commitment->status);
         $this->assertSame('Menunggu Verifikasi', $commitment->status_pembayaran);
         $this->assertSame('Belum Siap', $commitment->status_penyaluran);
         $this->assertSame($this->platformBank->id, $payment->bank_account_id);
         $this->assertSame('Menunggu Verifikasi', $payment->status);
-        $this->assertSame(5000000, $payment->nominal_transfer);
+        $this->assertSame('5000000.00', $payment->nominal_transfer);
         Storage::disk('local')->assertExists($payment->bukti_transfer);
 
         // Sebelum dikonfirmasi Admin, dana_terkumpul event belum bertambah
-        $this->assertSame(0, $event->fresh()->dana_terkumpul);
+        $this->assertSame(0.0, $event->fresh()->dana_terkumpul);
         $this->assertSame(0, $event->fresh()->mitra_count);
 
         $this->assertDatabaseHas('notifications', [
@@ -283,14 +283,14 @@ class DirectDonationInvoiceTest extends TestCase
         $this->assertSame('Diterima', $fresh->status);
         $this->assertSame('Terverifikasi', $fresh->status_pembayaran);
         $this->assertSame('Menunggu Penyaluran', $fresh->status_penyaluran);
-        $this->assertSame(5000000, $fresh->nominal);
-        $this->assertSame(5000000, $fresh->nominal_tervalidasi);
+        $this->assertSame('5000000.00', $fresh->nominal);
+        $this->assertSame('5000000.00', $fresh->nominal_tervalidasi);
         $this->assertSame($this->adminUser->id, $fresh->validated_by);
         $this->assertStringStartsWith('INV-SPO-', $fresh->nomor_invoice);
         $this->assertNotNull($fresh->tanggal_validasi);
 
-        $this->assertSame(5000000, $event->fresh()->dana_terkumpul);
-        $this->assertSame(5000000, $event->fresh()->dana_terverifikasi);
+        $this->assertSame(5000000.0, $event->fresh()->dana_terkumpul);
+        $this->assertSame(5000000.0, $event->fresh()->dana_terverifikasi);
         $this->assertSame(1, $event->fresh()->mitra_count);
 
         $this->assertDatabaseHas('notifications', [
@@ -313,7 +313,7 @@ class DirectDonationInvoiceTest extends TestCase
 
         $disbursed = $commitment->fresh();
         $this->assertSame('Disalurkan', $disbursed->status_penyaluran);
-        $this->assertSame(5000000, $disbursed->nominal_disalurkan);
+        $this->assertSame('5000000.00', $disbursed->nominal_disalurkan);
         $this->assertSame($this->adminUser->id, $disbursed->disalurkan_oleh);
         $this->assertNotNull($disbursed->tanggal_penyaluran);
         $this->assertStringContainsString('9192939495', $disbursed->rekening_penyaluran);
@@ -375,11 +375,11 @@ class DirectDonationInvoiceTest extends TestCase
             ->assertSessionHas('success');
 
         $commitment->refresh();
-        $this->assertSame(10000000, $commitment->nominal_klaim);
-        $this->assertSame(500000, $commitment->nominal_tervalidasi);
-        $this->assertSame(500000, $commitment->nominal);
-        $this->assertSame(500000, $event->fresh()->dana_terkumpul);
-        $this->assertSame(500000, $event->fresh()->dana_terverifikasi);
+        $this->assertSame('10000000.00', $commitment->nominal_klaim);
+        $this->assertSame('500000.00', $commitment->nominal_tervalidasi);
+        $this->assertSame('500000.00', $commitment->nominal);
+        $this->assertSame(500000.0, $event->fresh()->dana_terkumpul);
+        $this->assertSame(500000.0, $event->fresh()->dana_terverifikasi);
 
         // Sponsor melihat Inbox & Detail Invoice: tampil rekening Platform Sponsora, tidak bocorkan rekening Organizer
         $this->actingAs($this->sponsorUser)

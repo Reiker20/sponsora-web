@@ -32,6 +32,8 @@
             <span class="text-gray-500">Laporan Keuangan:</span>
             @if($lapKeuangan && $lapKeuangan->isSent())
               <x-badge :s="$lapKeuangan->status"/>
+            @elseif($lapKeuangan && $lapKeuangan->isPendingAdmin())
+              <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Sedang Diverifikasi Admin</span>
             @else
               <span class="rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-semibold text-gray-600">Belum Dikirim Organizer</span>
             @endif
@@ -41,6 +43,8 @@
             <span class="text-gray-500">Hasil Program:</span>
             @if($lapHasil && $lapHasil->isSent())
               <x-badge :s="$lapHasil->status"/>
+            @elseif($lapHasil && $lapHasil->isPendingAdmin())
+              <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Sedang Diverifikasi Admin</span>
             @else
               <span class="rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-semibold text-gray-600">Belum Dikirim Organizer</span>
             @endif
