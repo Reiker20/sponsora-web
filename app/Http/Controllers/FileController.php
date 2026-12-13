@@ -17,6 +17,7 @@ class FileController extends Controller
     {
         $u = $request->user();
         $path = null;
+        $downloadName = null;
 
         if ($jenis === 'legalitas') {
             $owner = User::findOrFail($id);
@@ -30,6 +31,11 @@ class FileController extends Controller
             $report = Report::with('event.organizer')->findOrFail($id);
             $this->authorizeReport($u, $report);
             $path = $report->berkas_dokumentasi;
+        } elseif ($jenis === 'laporan_hasil') {
+            $report = Report::with('event.organizer')->findOrFail($id);
+            $this->authorizeReport($u, $report);
+            $path = $report->berkas_laporan;
+            $downloadName = $report->berkas_laporan_nama;
         } elseif ($jenis === 'transfer') {
             $payment = Payment::with('commitment.sponsor')->findOrFail($id);
             abort_unless($u->isAdmin() || ($u->isSponsor() && $u->sponsorProfile?->id === $payment->commitment->sponsor_id), 403);
@@ -57,6 +63,12 @@ class FileController extends Controller
 
         abort_unless($path && $disk->exists($path), 404);
 
+        if ($request->boolean('download')) {
+            $safeName = basename(str_replace(['\\', '/'], '_', (string) ($downloadName ?: basename($path))));
+
+            return $disk->download($path, $safeName ?: 'dokumen-laporan.pdf');
+        }
+
         return $disk->response($path);
     }
 
@@ -65,7 +77,7 @@ class FileController extends Controller
         $event = $report->event;
         $ok = $u->isAdmin()
             || ($u->isOrganizer() && $event->organizer->user_id === $u->id)
-            || ($u->isSponsor() && $report->status !== 'Draft' && $u->sponsorProfile
+            || ($u->isSponsor() && $report->isSent() && $u->sponsorProfile
                 && $event->commitments()->where('status', 'Diterima')->where('nominal', '>', 0)->where('sponsor_id', $u->sponsorProfile->id)->exists());
         abort_unless($ok, 403);
     }

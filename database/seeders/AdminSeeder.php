@@ -13,9 +13,10 @@ class AdminSeeder extends Seeder
         User::updateOrCreate(
             ['email' => 'admin@sponsora.com'],
             [
-                'name'     => 'Administrator',
-                'password' => Hash::make('Admin12345!'),
-                'role'     => 'admin',
+                'name'              => 'Administrator',
+                'password'          => Hash::make('Admin12345!'),
+                'role'              => 'admin',
+                'status_verifikasi' => 'Disetujui',
             ]
         );
     }

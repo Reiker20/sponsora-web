@@ -30,11 +30,11 @@ class ProgressController extends Controller
         // Dana tervalidasi: komitmen Diterima dengan nominal > 0 (sponsor fiktif Rp 0 tidak dihitung).
         $sah = $commitments->filter(fn (Commitment $c) => $this->isValidated($c));
         $sponsorSahIds = $sah->pluck('sponsor_id')->unique()->values();
-        $totalMasuk = (int) $sah->sum('nominal');
-        $totalMenunggu = (int) $commitments->where('status', 'Menunggu Tanggapan')
+        $totalMasuk = (float) $sah->sum('nominal');
+        $totalMenunggu = (float) $commitments->where('status', 'Menunggu Tanggapan')
             ->sum(fn (Commitment $c) => $c->nominal_klaim ?? $c->nominal);
 
-        $target = (int) $event->target_dana;
+        $target = (float) $event->target_dana;
         $persen = $target > 0 ? min(100, (int) round($totalMasuk / $target * 100)) : 0;
         $kebutuhan = max(0, $target - $totalMasuk);
 
@@ -63,8 +63,8 @@ class ProgressController extends Controller
                 'nama' => $c->sponsor?->nama_perusahaan ?? 'Sponsor',
                 'milik_saya' => $milikSaya,
                 'detail' => $bolehDetail,
-                'klaim' => (int) ($c->nominal_klaim ?? $c->nominal),
-                'valid' => $validated ? (int) $c->nominal : 0,
+                'klaim' => (float) ($c->nominal_klaim ?? $c->nominal),
+                'valid' => $validated ? (float) $c->nominal : 0.0,
                 'disesuaikan' => $c->hasNominalAdjustment(),
                 'porsi' => ($validated && $totalMasuk > 0) ? round($c->nominal / $totalMasuk * 100, 1) : 0,
                 'status_dana' => $statusDana,
@@ -82,9 +82,14 @@ class ProgressController extends Controller
 
         $ringkasLaporan = collect(['keuangan' => $keuangan, 'hasil' => $hasil])->map(function (?Report $r) use ($sponsorSahIds) {
             $terkirim = $r && $r->isSent();
+            $status = ! $r
+                ? 'Belum Dibuat'
+                : ($terkirim
+                    ? $r->status
+                    : ($r->isPendingAdmin() ? 'Menunggu Verifikasi' : 'Belum Dikirim'));
 
             return [
-                'status' => ! $r ? 'Belum Dibuat' : ($terkirim ? $r->status : 'Belum Dikirim'),
+                'status' => $status,
                 'tanggal' => $terkirim ? $r->tanggal_kirim : null,
                 'respon' => $terkirim ? $r->reviews->whereIn('sponsor_id', $sponsorSahIds)->pluck('sponsor_id')->unique()->count() : 0,
                 'total' => $sponsorSahIds->count(),

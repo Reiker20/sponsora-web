@@ -102,6 +102,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/pelaporan/{event}', [AdminController::class, 'pelaporanShow'])->name('pelaporan.show');
     // SCRUM-76: verifikasi nota & rincian penggunaan dana per pos
     Route::post('/pelaporan/{event}/item/{item}', [AdminController::class, 'pelaporanVerifikasiItem'])->name('pelaporan.item');
+    Route::post('/pelaporan/{event}/verifikasi/{report}', [AdminController::class, 'pelaporanVerifikasi'])->name('pelaporan.verifikasi');
 
     // SCRUM-81: rekening tujuan transfer
     Route::get('/rekening', [AdminController::class, 'rekening'])->name('rekening');

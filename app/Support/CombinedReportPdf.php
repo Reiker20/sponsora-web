@@ -50,8 +50,8 @@ class CombinedReportPdf
         $sponsor->loadMissing('user');
         $event->loadMissing(['organizer.user', 'category']);
 
-        $totalDanaMasuk = (int) $event->dana_terkumpul;
-        $kontribusiNominal = (int) ($myCommitment->nominal_tervalidasi ?? $myCommitment->nominal ?? 0);
+        $totalDanaMasuk = (float) $event->dana_terkumpul;
+        $kontribusiNominal = (float) ($myCommitment->nominal_tervalidasi ?? $myCommitment->nominal ?? 0);
         $kontribusiPersen = $totalDanaMasuk > 0
             ? round(($kontribusiNominal / $totalDanaMasuk) * 100, 1)
             : 0.0;

@@ -114,7 +114,12 @@
 
         <div class="card bg-white border border-gray-100">
           <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Status Laporan</span>
-          <div class="mt-2"><x-badge :s="$keuangan->status"/></div>
+          <div class="mt-2 flex flex-wrap items-center gap-1.5">
+            <x-badge :s="$keuangan->status"/>
+            @if($keuangan->status_verifikasi_admin === 'Disetujui')
+              <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">✅ Terverifikasi Admin</span>
+            @endif
+          </div>
           <span class="text-[11px] text-gray-500 mt-2 block">
             @if($myReviewKeuangan)
               Keputusan Anda: <b>{{ $myReviewKeuangan->status }}</b>
@@ -243,34 +248,89 @@
       </div>
     @else
       @php $myReviewHasil = $reviews->get($hasil->id); @endphp
-      <div class="card space-y-4">
-        <div class="flex items-center justify-between border-b border-gray-100 pb-3">
-          <h3 class="font-bold text-gray-800 text-sm">Laporan Hasil Program</h3>
-          <x-badge :s="$hasil->status"/>
+      @if($hasil->isDocumentMode())
+        <div class="card space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="font-bold text-gray-800 text-sm">Laporan Hasil Program</h3>
+              <span class="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand">Dokumen PDF Resmi</span>
+              @if($hasil->status_verifikasi_admin === 'Disetujui')
+                <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">✅ Terverifikasi Admin</span>
+              @endif
+            </div>
+            <x-badge :s="$hasil->status"/>
+          </div>
+
+          @if(filled($hasil->ringkasan))
+            <div>
+              <span class="text-xs font-semibold text-gray-500">Ringkasan / Catatan Pengantar Penyelenggara:</span>
+              <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->ringkasan }}</p>
+            </div>
+          @endif
+
+          @if($hasil->berkas_laporan)
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3.5">
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-gray-800 truncate">
+                  📄 {{ $hasil->berkas_laporan_nama ?? basename($hasil->berkas_laporan) }}
+                </p>
+                <p class="text-xs text-gray-500">
+                  Dokumen Laporan Hasil Program
+                  @if($hasil->formattedLaporanSize()) · {{ $hasil->formattedLaporanSize() }} @endif
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button"
+                        @click="openPreview('{{ route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id]) }}', 'Laporan Hasil Program')"
+                        class="btn btn-outline btn-sm">
+                  🔎 Buka Layar Penuh
+                </button>
+                <a href="{{ route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id, 'download' => 1]) }}"
+                   class="btn btn-primary btn-sm">
+                  ⬇️ Unduh Dokumen LPJ (PDF)
+                </a>
+              </div>
+            </div>
+
+            <iframe src="{{ route('files.show', ['jenis' => 'laporan_hasil', 'id' => $hasil->id]) }}"
+                    class="w-full h-[520px] rounded-xl border border-gray-200 bg-gray-50"></iframe>
+          @endif
         </div>
-        <div>
-          <span class="text-xs font-semibold text-gray-500">Ringkasan Pelaksanaan:</span>
-          <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->ringkasan }}</p>
-        </div>
-        <div>
-          <span class="text-xs font-semibold text-gray-500">Capaian Hasil &amp; Dampak:</span>
-          <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->capaian_hasil }}</p>
-        </div>
-        @if($hasil->kendala)
+      @else
+        <div class="card space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="font-bold text-gray-800 text-sm">Laporan Hasil Program</h3>
+              @if($hasil->status_verifikasi_admin === 'Disetujui')
+                <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">✅ Terverifikasi Admin</span>
+              @endif
+            </div>
+            <x-badge :s="$hasil->status"/>
+          </div>
           <div>
-            <span class="text-xs font-semibold text-gray-500">Evaluasi &amp; Kendala:</span>
-            <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->kendala }}</p>
+            <span class="text-xs font-semibold text-gray-500">Ringkasan Pelaksanaan:</span>
+            <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->ringkasan }}</p>
           </div>
-        @endif
-        @if($hasil->berkas_dokumentasi)
-          <div class="pt-2">
-            <button type="button" @click="openPreview('{{ route('files.show', ['jenis' => 'dokumentasi', 'id' => $hasil->id]) }}', 'Dokumentasi Program')"
-                    class="btn btn-outline btn-sm">
-              📄 Lihat Berkas Dokumentasi Program
-            </button>
+          <div>
+            <span class="text-xs font-semibold text-gray-500">Capaian Hasil &amp; Dampak:</span>
+            <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->capaian_hasil }}</p>
           </div>
-        @endif
-      </div>
+          @if($hasil->kendala)
+            <div>
+              <span class="text-xs font-semibold text-gray-500">Evaluasi &amp; Kendala:</span>
+              <p class="mt-1 text-sm text-gray-800 whitespace-pre-line">{{ $hasil->kendala }}</p>
+            </div>
+          @endif
+          @if($hasil->berkas_dokumentasi)
+            <div class="pt-2">
+              <button type="button" @click="openPreview('{{ route('files.show', ['jenis' => 'dokumentasi', 'id' => $hasil->id]) }}', 'Dokumentasi Program')"
+                      class="btn btn-outline btn-sm">
+                📄 Lihat Berkas Dokumentasi Program
+              </button>
+            </div>
+          @endif
+        </div>
+      @endif
 
       {{-- Form Tanggapan Hasil Program --}}
       <form method="POST" action="{{ route('sponsor.laporan.tanggapi', $hasil) }}" class="card space-y-4">
