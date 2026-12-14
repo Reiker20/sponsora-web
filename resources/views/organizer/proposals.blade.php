@@ -14,7 +14,7 @@
 
 <div class="mb-4 flex flex-wrap gap-2 text-xs font-semibold">
   <a href="{{ route('organizer.proposals') }}" class="rounded-full px-3 py-1.5 {{ ! request('status') ? 'bg-brand text-white' : 'bg-white' }}">Semua</a>
-  @foreach(['Draft','Menunggu Verifikasi','Perlu Revisi','Terverifikasi','Selesai','Dilaporkan'] as $s)
+  @foreach(['Draft','Menunggu Verifikasi','Perlu Revisi','Terverifikasi','Terlaksana','Dilaporkan','Selesai'] as $s)
     <a href="{{ route('organizer.proposals', ['status' => $s]) }}" class="rounded-full px-3 py-1.5 {{ request('status') == $s ? 'bg-brand text-white' : 'bg-white' }}">{{ $s }}</a>
   @endforeach
 </div>
@@ -79,18 +79,18 @@
       @if($e->status === 'Terverifikasi')
         <form method="POST" action="{{ route('organizer.proposals.selesai', $e) }}"
               data-confirm-kicker="Penyelesaian Kegiatan"
-              data-confirm-title="Tandai Kegiatan Telah Selesai?"
+              data-confirm-title="Tandai Kegiatan Telah Terlaksana?"
               data-confirm="Event tidak lagi menerima komitmen baru dan kewajiban pelaporan pertanggungjawaban akan dibuka."
               data-confirm-sponsor-label="Judul Kegiatan"
               data-confirm-sponsor="{{ $e->judul }}"
-              data-confirm-btn="Ya, Tandai Selesai"
+              data-confirm-btn="Ya, Tandai Terlaksana"
               data-confirm-variant="lime">
           @csrf
-          <button class="btn btn-lime btn-sm">Tandai Selesai</button>
+          <button class="btn btn-lime btn-sm">Tandai Terlaksana</button>
         </form>
       @endif
 
-      @if(in_array($e->status, ['Selesai','Dilaporkan']))
+      @if($e->isInReportingCycle())
         <a href="{{ route('organizer.laporan.show', $e) }}" class="btn btn-lime btn-sm">Laporan</a>
       @endif
     </div>

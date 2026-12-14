@@ -216,23 +216,25 @@ class AdminController extends Controller
 
     private function laporanRows()
     {
-        return Event::whereIn('status', ['Selesai', 'Dilaporkan'])
+        return Event::whereIn('status', Event::POST_EVENT_STATUSES)
             ->with(['organizer', 'reports'])
             ->get()
             ->map(function ($e) {
                 $k = $e->reports->firstWhere('jenis', 'keuangan');
                 $h = $e->reports->firstWhere('jenis', 'hasil_program');
 
-                $lengkap = (bool) ($k?->isSent() && $h?->isSent());
+                $lengkap = (bool) ($k?->isDeliveredWithoutRevision() && $h?->isDeliveredWithoutRevision());
+                $perluRevisi = (bool) ($k?->needsRevision() || $h?->needsRevision());
                 $menungguVerifikasi = (bool) ($k?->isPendingAdmin() || $h?->isPendingAdmin());
-                $sudahDiajukan = $k && ($k->isSent() || $k->isPendingAdmin())
-                    && $h && ($h->isSent() || $h->isPendingAdmin());
+                $sudahDiajukan = $k && ($k->isDeliveredWithoutRevision() || $k->isPendingAdmin())
+                    && $h && ($h->isDeliveredWithoutRevision() || $h->isPendingAdmin());
 
                 return (object) [
                     'event' => $e,
                     'keuangan' => $k?->status ?? 'Belum dibuat',
                     'hasil' => $h?->status ?? 'Belum dibuat',
                     'lengkap' => $lengkap,
+                    'perlu_revisi' => $perluRevisi,
                     'menunggu_verifikasi' => $menungguVerifikasi,
                     'terlambat' => ! $sudahDiajukan
                         && $e->batas_laporan
@@ -275,7 +277,7 @@ class AdminController extends Controller
 
     public function pelaporanShow(Event $event)
     {
-        abort_unless(in_array($event->status, ['Selesai', 'Dilaporkan'], true), 404);
+        abort_unless($event->isInReportingCycle(), 404);
 
         $event->load([
             'category',
@@ -291,8 +293,8 @@ class AdminController extends Controller
             ?->load(['reviews.sponsor', 'verifier']);
 
         $batasLaporan = $event->batas_laporan;
-        $sudahDiajukan = $keuangan && ($keuangan->isSent() || $keuangan->isPendingAdmin())
-            && $hasil && ($hasil->isSent() || $hasil->isPendingAdmin());
+        $sudahDiajukan = $keuangan && ($keuangan->isDeliveredWithoutRevision() || $keuangan->isPendingAdmin())
+            && $hasil && ($hasil->isDeliveredWithoutRevision() || $hasil->isPendingAdmin());
         $isTerlambat = $batasLaporan && $batasLaporan->isPast() && ! $sudahDiajukan;
 
         // SCRUM-76: rekonsiliasi dana & pemeriksaan nota (multi-sponsor)
@@ -399,7 +401,7 @@ class AdminController extends Controller
     /** SCRUM-76: Admin memverifikasi nota & rincian satu pos pengeluaran. */
     public function pelaporanVerifikasiItem(Request $request, Event $event, ReportItem $item)
     {
-        abort_unless(in_array($event->status, ['Selesai', 'Dilaporkan'], true), 404);
+        abort_unless($event->isInReportingCycle(), 404);
 
         $report = $item->report;
         abort_unless($report && $report->event_id === $event->id && $report->jenis === 'keuangan', 404);
@@ -423,7 +425,7 @@ class AdminController extends Controller
         $valid = $data['status_admin'] === 'Valid';
         $dikembalikan = false;
 
-        DB::transaction(function () use ($request, $item, $report, $data, $valid, &$dikembalikan) {
+        DB::transaction(function () use ($request, $event, $item, $report, $data, $valid, &$dikembalikan) {
             $item->update([
                 'status_admin' => $data['status_admin'],
                 'catatan_admin' => $valid ? null : $data['catatan_admin'],
@@ -439,6 +441,7 @@ class AdminController extends Controller
                     'verified_by' => $request->user()->id,
                     'verified_at' => now(),
                 ]);
+                $event->fresh()?->syncReportingStatus();
                 $dikembalikan = true;
             } elseif ($valid && $report->status === 'Perlu Revisi' && ! $report->isRejectedByAdmin()) {
                 // Tanda Admin terakhir dicabut: status kembali mengikuti tanggapan Sponsor.
@@ -472,7 +475,7 @@ class AdminController extends Controller
     /** Verifikasi satu pintu laporan (Keuangan / Hasil Program) sebelum diteruskan ke Sponsor. */
     public function pelaporanVerifikasi(Request $request, Event $event, Report $report)
     {
-        abort_unless(in_array($event->status, ['Selesai', 'Dilaporkan'], true) && $report->event_id === $event->id, 404);
+        abort_unless($event->isInReportingCycle() && $report->event_id === $event->id, 404);
         abort_if($report->status === 'Draft', 403, 'Laporan masih draft dan belum diajukan Organizer.');
 
         $data = $request->validate([
@@ -543,13 +546,7 @@ class AdminController extends Controller
                     'tanggal_kirim' => now(),
                 ]);
 
-                $event->load('reports');
-                $k = $event->reports->firstWhere('jenis', 'keuangan');
-                $h = $event->reports->firstWhere('jenis', 'hasil_program');
-
-                if ($k?->isSent() && $h?->isSent()) {
-                    $event->update(['status' => 'Dilaporkan']);
-                }
+                $event->fresh()?->syncReportingStatus();
             });
 
             $event->commitments()
@@ -580,6 +577,8 @@ class AdminController extends Controller
             'verified_by' => $request->user()->id,
             'verified_at' => now(),
         ]);
+
+        $event->fresh()?->syncReportingStatus();
 
         Notifikasi::kirim(
             $event->organizer->user_id,

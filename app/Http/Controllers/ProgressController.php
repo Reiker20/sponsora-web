@@ -100,28 +100,29 @@ class ProgressController extends Controller
         $pengeluaran = ($keuangan && ($isStaff || $keuangan->isSent())) ? $keuangan->totalPengeluaran() : null;
         $sisaDana = $pengeluaran !== null ? $totalMasuk - $pengeluaran : null;
 
-        $lengkap = (bool) ($keuangan?->isSent() && $hasil?->isSent());
+        $lengkap = (bool) ($keuangan?->isDeliveredWithoutRevision() && $hasil?->isDeliveredWithoutRevision());
+        $perluRevisi = (bool) ($keuangan?->needsRevision() || $hasil?->needsRevision());
         $batas = $event->batas_laporan;
         $terlambat = (bool) ($batas && ! $lengkap && $batas->isPast());
         $sisaHariLaporan = ($batas && ! $lengkap && ! $batas->isPast())
             ? (int) now()->startOfDay()->diffInDays($batas, false)
             : null;
 
-        $semuaMenanggapi = $sponsorSahIds->isNotEmpty()
-            && $ringkasLaporan['keuangan']['respon'] === $sponsorSahIds->count()
-            && $ringkasLaporan['hasil']['respon'] === $sponsorSahIds->count();
+        $semuaDisetujui = $sponsorSahIds->isNotEmpty()
+            && $keuangan?->isApprovedBySponsors()
+            && $hasil?->isApprovedBySponsors();
 
-        $laporanTersedia = in_array($event->status, ['Selesai', 'Dilaporkan'], true);
+        $laporanTersedia = $event->isInReportingCycle();
 
         $milestones = [
             ['Proposal terverifikasi dan tayang di katalog', $event->isPublic(), null],
             ['Dana sponsor pertama terkonfirmasi Admin', $totalMasuk > 0, $sah->pluck('tanggal_validasi')->filter()->min()],
             ['Dana disalurkan Admin ke Organizer', $sah->contains->isDisbursed(), $sah->pluck('tanggal_penyaluran')->filter()->min()],
             ['Target dana tercapai', $target > 0 && $totalMasuk >= $target, null],
-            ['Event selesai dilaksanakan', $laporanTersedia, $event->tanggal_selesai],
-            ['Laporan keuangan terkirim', (bool) $keuangan?->isSent(), $keuangan?->tanggal_kirim],
-            ['Laporan hasil program terkirim', (bool) $hasil?->isSent(), $hasil?->tanggal_kirim],
-            ['Semua sponsor sudah menanggapi laporan', $semuaMenanggapi, null],
+            ['Event telah terlaksana', $laporanTersedia, $event->tanggal_selesai],
+            ['Laporan keuangan terkirim', (bool) $keuangan?->isDeliveredWithoutRevision(), $keuangan?->isDeliveredWithoutRevision() ? $keuangan->tanggal_kirim : null],
+            ['Laporan hasil program terkirim', (bool) $hasil?->isDeliveredWithoutRevision(), $hasil?->isDeliveredWithoutRevision() ? $hasil->tanggal_kirim : null],
+            ['Seluruh laporan disetujui semua sponsor', $semuaDisetujui, null],
         ];
 
         $kembali = match (true) {
@@ -138,7 +139,7 @@ class ProgressController extends Controller
 
         return view('progress.show', compact(
             'event', 'rows', 'isStaff', 'totalMasuk', 'totalMenunggu', 'persen', 'kebutuhan',
-            'ringkasLaporan', 'pengeluaran', 'sisaDana', 'lengkap', 'terlambat', 'sisaHariLaporan',
+            'ringkasLaporan', 'pengeluaran', 'sisaDana', 'lengkap', 'perluRevisi', 'terlambat', 'sisaHariLaporan',
             'milestones', 'kembali', 'urlLaporan'
         ));
     }

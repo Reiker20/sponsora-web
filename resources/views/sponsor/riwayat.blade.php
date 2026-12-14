@@ -90,7 +90,7 @@
             @endif
 
             {{-- Akses laporan program --}}
-            @if($c->status === 'Diterima' && in_array($c->event->status, ['Selesai', 'Dilaporkan']))
+            @if($c->status === 'Diterima' && $c->event->isInReportingCycle())
               <a href="{{ route('sponsor.laporan.show', $c->event) }}" class="btn btn-lime btn-sm">
                 Lihat Laporan Program
               </a>

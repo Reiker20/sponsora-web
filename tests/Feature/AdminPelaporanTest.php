@@ -78,7 +78,7 @@ class AdminPelaporanTest extends TestCase
             'target_dana' => $targetDana,
             'benefit_sponsor' => 'Backdrop logo',
             'tanggal_pelaksanaan' => now()->subDays(15),
-            'status' => 'Selesai',
+            'status' => 'Terlaksana',
             'tanggal_selesai' => now()->subDays(15),
             'batas_laporan' => $pastDeadline ? now()->subDay() : now()->addDays(5),
         ]);
@@ -241,7 +241,7 @@ class AdminPelaporanTest extends TestCase
         $this->assertSame('Menunggu', $keuangan->status_verifikasi_admin);
         $this->assertSame('Menunggu Verifikasi', $hasil->status);
         $this->assertSame('Menunggu', $hasil->status_verifikasi_admin);
-        $this->assertSame('Selesai', $event->fresh()->status);
+        $this->assertSame('Terlaksana', $event->fresh()->status);
 
         // Notifikasi masuk ke Admin, belum ke Sponsor
         $this->assertDatabaseHas('notifications', ['user_id' => $this->adminUser->id]);

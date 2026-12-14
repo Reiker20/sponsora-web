@@ -63,7 +63,7 @@
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
       </svg>
       <p class="mt-3 text-sm font-medium">Belum ada kegiatan yang membutuhkan pelaporan.</p>
-      <p class="mt-1 text-xs text-gray-400">Kewajiban pelaporan akan aktif secara otomatis setelah Anda menandai suatu event menjadi <b>Selesai</b>.</p>
+      <p class="mt-1 text-xs text-gray-400">Kewajiban pelaporan akan aktif secara otomatis setelah Anda menandai suatu event menjadi <b>Terlaksana</b>.</p>
       <a href="{{ route('organizer.proposals') }}" class="btn btn-primary btn-sm mt-4">Lihat Daftar Proposal</a>
     </div>
   @endforelse

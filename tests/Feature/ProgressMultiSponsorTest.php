@@ -124,7 +124,7 @@ class ProgressMultiSponsorTest extends TestCase
     private function selesaikanEvent(array $override = []): void
     {
         $this->event->update(array_merge([
-            'status' => 'Selesai',
+            'status' => 'Terlaksana',
             'tanggal_selesai' => now()->subDay(),
             'batas_laporan' => now()->addDays(10),
         ], $override));

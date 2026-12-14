@@ -132,12 +132,12 @@ class AjukanProposalVerifikasiTest extends TestCase
     {
         $organizer = $this->createOrganizer(statusVerifikasi: 'Terverifikasi');
         $eventVerified = $this->createEvent($organizer, status: 'Terverifikasi');
-        $eventSelesai = $this->createEvent($organizer, status: 'Selesai');
+        $eventTerlaksana = $this->createEvent($organizer, status: 'Terlaksana');
 
         $this->actingAs($organizer)->post(route('organizer.proposals.ajukan', $eventVerified))
             ->assertForbidden();
 
-        $this->actingAs($organizer)->post(route('organizer.proposals.ajukan', $eventSelesai))
+        $this->actingAs($organizer)->post(route('organizer.proposals.ajukan', $eventTerlaksana))
             ->assertForbidden();
     }
 

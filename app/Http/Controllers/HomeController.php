@@ -18,7 +18,7 @@ class HomeController extends Controller
             'featured' => $events->first(),
             'categories' => Category::orderBy('nama_kategori')->get(),
             'stats' => [
-                'event' => Event::whereIn('status', ['Terverifikasi', 'Selesai', 'Dilaporkan'])->count(),
+                'event' => Event::whereIn('status', ['Terverifikasi', ...Event::POST_EVENT_STATUSES])->count(),
                 'mitra' => User::where('role', 'sponsor')->where('status_verifikasi', 'Disetujui')->count(),
                 'dana' => Commitment::where('status', 'Diterima')->sum('nominal'),
                 'kategori' => Category::count(),

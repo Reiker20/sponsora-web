@@ -97,7 +97,7 @@ class SponsorLaporanPdfTest extends TestCase
             'target_dana' => 20000000,
             'benefit_sponsor' => 'Logo di seluruh materi publikasi',
             'tanggal_pelaksanaan' => now()->subDays(7),
-            'status' => 'Selesai',
+            'status' => 'Terlaksana',
         ]);
 
         $commitment = Commitment::create([

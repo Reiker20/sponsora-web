@@ -70,7 +70,7 @@
     </div>
     <div class="space-y-6">
       @php $steps = ['sponsor' => [['Temukan Event yang Relevan', 'Cari dan saring kegiatan terverifikasi berdasarkan kategori dan kebutuhan dana.'], ['Pelajari dan Ajukan Komitmen', 'Lihat proposal, benefit, dan progres event sebelum mengajukan nominal dukungan.'], ['Pantau Dampak secara Transparan', 'Pantau progres dana dan terima laporan pertanggungjawaban dari penyelenggara.']],
-        'organizer' => [['Daftar dan Buat Proposal', 'Susun proposal kegiatan lengkap dengan kebutuhan dana dan benefit sponsor.'], ['Lolos Verifikasi Admin', 'Admin memeriksa akun dan proposal sebelum tayang di katalog.'], ['Kelola Komitmen dan Laporkan', 'Terima, tolak, atau negosiasikan komitmen, lalu kirim laporan setelah event selesai.']]]; @endphp
+        'organizer' => [['Daftar dan Buat Proposal', 'Susun proposal kegiatan lengkap dengan kebutuhan dana dan benefit sponsor.'], ['Lolos Verifikasi Admin', 'Admin memeriksa akun dan proposal sebelum tayang di katalog.'], ['Kelola Komitmen dan Laporkan', 'Terima, tolak, atau negosiasikan komitmen, lalu kirim laporan setelah event terlaksana.']]]; @endphp
       @foreach($steps as $k => $list)
         <div x-show="tab==='{{ $k }}'" x-cloak class="space-y-6">
           @foreach($list as $i => [$t, $d])

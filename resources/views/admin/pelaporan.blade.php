@@ -1,10 +1,10 @@
 @extends('layouts.panel')
 @section('title', 'Kepatuhan Pelaporan')
 @section('heading', 'Kepatuhan Pelaporan')
-@section('sub', 'Event selesai yang belum atau terlambat mengirim laporan.')
+@section('sub', 'Event terlaksana yang belum atau terlambat mengirim laporan.')
 @section('content')
 <div class="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-  <div class="card"><span class="text-xs font-semibold uppercase text-gray-500">Event Selesai</span><p class="mt-1 text-2xl font-bold text-brand">{{ $ringkasan['total'] }}</p></div>
+  <div class="card"><span class="text-xs font-semibold uppercase text-gray-500">Event Terlaksana</span><p class="mt-1 text-2xl font-bold text-brand">{{ $ringkasan['total'] }}</p></div>
   <div class="card"><span class="text-xs font-semibold uppercase text-gray-500">Menunggu Verifikasi</span><p class="mt-1 text-2xl font-bold text-sky-600">{{ $ringkasan['menunggu'] }}</p></div>
   <div class="card"><span class="text-xs font-semibold uppercase text-gray-500">Belum Melapor</span><p class="mt-1 text-2xl font-bold text-amber-600">{{ $ringkasan['belum'] }}</p></div>
   <div class="card"><span class="text-xs font-semibold uppercase text-gray-500">Terlambat</span><p class="mt-1 text-2xl font-bold text-red-600">{{ $ringkasan['terlambat'] }}</p></div>
@@ -27,7 +27,7 @@
     @endif
   </td>
   <td class="td"><x-badge :s="$r->keuangan"/></td><td class="td"><x-badge :s="$r->hasil"/></td>
-  <td class="td">@if($r->lengkap)<span class="text-xs font-semibold text-emerald-700">Lengkap</span> @elseif($r->terlambat)<x-badge s="Terlambat"/>@else<x-badge s="Menunggu"/>@endif</td>
+  <td class="td">@if($r->perlu_revisi)<x-badge s="Perlu Revisi"/>@elseif($r->event->status === 'Selesai')<x-badge s="Selesai"/>@elseif($r->lengkap)<span class="text-xs font-semibold text-emerald-700">Lengkap</span>@elseif($r->terlambat)<x-badge s="Terlambat"/>@else<x-badge s="Menunggu"/>@endif</td>
   <td class="td text-right"><div class="flex justify-end gap-2"><a href="{{ route('progress.show', $r->event) }}" class="btn btn-outline btn-sm !py-1 text-xs">Progres</a><a href="{{ route('admin.pelaporan.show', $r->event) }}" class="btn btn-outline btn-sm !py-1 text-xs">Inspeksi Laporan →</a></div></td></tr>
 @empty<tr><td colspan="7" class="td py-8 text-center text-gray-500">Tidak ada data.</td></tr>@endforelse</tbody></table></div>
 @endsection

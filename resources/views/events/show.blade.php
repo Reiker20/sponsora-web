@@ -376,16 +376,16 @@
                 @elseif($event->status === 'Terverifikasi')
                   <form method="POST" action="{{ route('organizer.proposals.selesai', $event) }}"
                         data-confirm-kicker="Penyelesaian Kegiatan"
-                        data-confirm-title="Tandai Kegiatan Telah Selesai?"
+                        data-confirm-title="Tandai Kegiatan Telah Terlaksana?"
                         data-confirm="Kegiatan tidak lagi menerima komitmen baru dari Sponsor dan kewajiban pelaporan pertanggungjawaban (batas 14 hari) akan segera dibuka."
                         data-confirm-sponsor-label="Judul Kegiatan"
                         data-confirm-sponsor="{{ $event->judul }}"
-                        data-confirm-btn="Ya, Tandai Selesai"
+                        data-confirm-btn="Ya, Tandai Terlaksana"
                         data-confirm-variant="lime">
                     @csrf
-                    <button class="btn btn-lime w-full">Tandai Event Selesai</button>
+                    <button class="btn btn-lime w-full">Tandai Event Terlaksana</button>
                   </form>
-                @elseif(in_array($event->status, ['Selesai', 'Dilaporkan']))
+                @elseif($event->isInReportingCycle())
                   <a href="{{ route('organizer.laporan.show', $event) }}" class="btn btn-lime w-full text-center">Buka Laporan Pertanggungjawaban</a>
                 @endif
               </div>

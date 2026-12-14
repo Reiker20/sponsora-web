@@ -27,8 +27,8 @@
       <p class="font-bold text-brand">{{ $event->category->nama_kategori }}</p>
     </div>
     <div>
-      <span class="text-xs text-gray-500">Tanggal Selesai</span>
-      <p class="font-bold text-gray-800">{{ $event->tanggal_pelaksanaan->format('d M Y') }}</p>
+      <span class="text-xs text-gray-500">Tanggal Terlaksana</span>
+      <p class="font-bold text-gray-800">{{ ($event->tanggal_selesai ?? $event->tanggal_pelaksanaan)->format('d M Y') }}</p>
     </div>
     <div>
       <span class="text-xs text-gray-500">Batas Waktu Pelaporan</span>

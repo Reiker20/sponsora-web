@@ -6,7 +6,7 @@ $map = [
   'Terverifikasi' => 'bg-emerald-100 text-emerald-700', 'Disetujui' => 'bg-emerald-100 text-emerald-700',
   'Diterima' => 'bg-emerald-100 text-emerald-700', 'Perlu Revisi' => 'bg-orange-100 text-orange-700',
   'Ditolak' => 'bg-red-100 text-red-700', 'Negosiasi' => 'bg-sky-100 text-sky-700', 'Dikirim' => 'bg-sky-100 text-sky-700',
-  'Selesai' => 'bg-brand-100 text-brand', 'Dilaporkan' => 'bg-lime/50 text-brand', 'Terlambat' => 'bg-red-100 text-red-700',
+  'Terlaksana' => 'bg-brand-100 text-brand', 'Dilaporkan' => 'bg-lime/50 text-brand', 'Selesai' => 'bg-emerald-100 text-emerald-700', 'Terlambat' => 'bg-red-100 text-red-700',
   // scrum 78
   'Belum Dibayar' => 'bg-gray-100 text-gray-600',
   'Menunggu Validasi' => 'bg-amber-100 text-amber-700',
