@@ -226,5 +226,7 @@ class DatabaseSeeder extends Seeder
                 'status' => 'Menunggu Verifikasi',
             ]
         );
+
+        $this->call(ProfessionalDemoSeeder::class);
     }
 }
