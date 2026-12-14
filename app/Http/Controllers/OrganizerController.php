@@ -407,7 +407,7 @@ class OrganizerController extends Controller
         abort_unless($event->status === 'Terverifikasi', 403);
 
         $event->update([
-            'status' => 'Selesai',
+            'status' => 'Terlaksana',
             'tanggal_selesai' => today(),
             'batas_laporan' => today()->addDays(14),
         ]);
@@ -421,13 +421,13 @@ class OrganizerController extends Controller
         ) {
             Notifikasi::kirim(
                 $c->sponsor->user_id,
-                "Event \"{$event->judul}\" telah selesai. Laporan akan segera dikirim."
+                "Event \"{$event->judul}\" telah terlaksana. Laporan pertanggungjawaban akan segera dikirim."
             );
         }
 
         return back()->with(
             'success',
-            'Event ditandai selesai. Kewajiban laporan dibuka (batas 14 hari).'
+            'Event ditandai terlaksana. Kewajiban laporan dibuka (batas 14 hari).'
         );
     }
 
@@ -489,7 +489,7 @@ class OrganizerController extends Controller
     {
         $events = $this->me()
             ->events()
-            ->whereIn('status', ['Selesai', 'Dilaporkan'])
+            ->whereIn('status', Event::POST_EVENT_STATUSES)
             ->with('reports')
             ->withFunding()
             ->latest()
@@ -503,9 +503,9 @@ class OrganizerController extends Controller
         $this->own($event);
 
         abort_unless(
-            in_array($event->status, ['Selesai', 'Dilaporkan'], true),
+            $event->isInReportingCycle(),
             403,
-            'Laporan dibuka setelah event berstatus Selesai.'
+            'Laporan dibuka setelah event berstatus Terlaksana.'
         );
 
         $event->load(['category', 'organizer', 'commitments' => fn ($q) => $q->where('status', 'Diterima')->where('nominal', '>', 0)]);
@@ -545,7 +545,7 @@ class OrganizerController extends Controller
         $this->own($event);
 
         abort_unless(
-            in_array($event->status, ['Selesai', 'Dilaporkan'], true),
+            $event->isInReportingCycle(),
             403
         );
 
@@ -578,6 +578,8 @@ class OrganizerController extends Controller
             'status_verifikasi_admin' => 'Menunggu',
             'catatan_admin' => null,
         ]);
+
+        $event->fresh()?->syncReportingStatus();
 
         Notifikasi::kirimAdmin(
             "Organizer mengajukan {$label} untuk \"{$event->judul}\". Menunggu verifikasi Admin.",

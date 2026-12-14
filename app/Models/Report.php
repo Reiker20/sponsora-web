@@ -40,6 +40,9 @@ class Report extends Model
     public function isPendingAdmin(): bool    { return $this->status === 'Menunggu Verifikasi'; }
     public function isSubmitted(): bool       { return $this->status !== 'Draft'; }
     public function isDocumentMode(): bool    { return $this->metode_pelaporan === 'dokumen'; }
+    public function needsRevision(): bool     { return $this->status === 'Perlu Revisi'; }
+    public function isApprovedBySponsors(): bool { return $this->status === 'Diterima'; }
+    public function isDeliveredWithoutRevision(): bool { return $this->isSent() && ! $this->needsRevision(); }
 
     public function isRejectedByAdmin(): bool
     {
@@ -124,5 +127,6 @@ class Report extends Model
             $status = 'Dikirim';
         }
         $this->update(['status' => $status]);
+        $this->event?->fresh()?->syncReportingStatus();
     }
 }

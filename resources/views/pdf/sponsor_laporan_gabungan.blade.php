@@ -2,9 +2,9 @@
   $rp = fn (int|float $nominal): string => 'Rp ' . \App\Support\Money::number((float) $nominal);
   $badgeClass = function (?string $status): string {
       return match ($status) {
-          'Diterima', 'Valid', 'Surplus', 'Seimbang' => 'badge-success',
+          'Diterima', 'Valid', 'Surplus', 'Seimbang', 'Selesai' => 'badge-success',
           'Perlu Revisi', 'Kurang Bukti', 'Defisit' => 'badge-warning',
-          'Dikirim', 'Terverifikasi', 'Selesai', 'Dilaporkan' => 'badge-info',
+          'Dikirim', 'Terverifikasi', 'Terlaksana', 'Dilaporkan' => 'badge-info',
           default => 'badge-muted',
       };
   };

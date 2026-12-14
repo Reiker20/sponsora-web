@@ -120,22 +120,26 @@
     </div>
   @endforeach
   @php
-    $kelasBatas = $terlambat
-        ? 'border-red-200 bg-red-50 text-red-700'
-        : ($lengkap ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-800');
+    $kelasBatas = $perluRevisi
+        ? 'border-orange-200 bg-orange-50 text-orange-800'
+        : ($terlambat
+            ? 'border-red-200 bg-red-50 text-red-700'
+            : ($lengkap ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-800'));
   @endphp
   <div class="rounded-2xl border p-5 text-sm {{ $kelasBatas }}">
     <p class="text-xs font-semibold uppercase opacity-70">Batas Pelaporan</p>
     @if($event->batas_laporan)
       <p class="mt-1 text-lg font-bold">{{ $event->batas_laporan->format('d M Y') }}</p>
       <p class="mt-1 text-xs">
-        @if($lengkap) Kedua laporan sudah terkirim.
+        @if($perluRevisi) Ada laporan yang perlu direvisi oleh Organizer.
+        @elseif($event->status === 'Selesai') Seluruh laporan telah disetujui sponsor.
+        @elseif($lengkap) Kedua laporan sudah terkirim.
         @elseif($terlambat) Pelaporan terlambat, laporan belum lengkap.
         @elseif($sisaHariLaporan !== null) {{ $sisaHariLaporan }} hari lagi sampai batas pelaporan.
         @endif
       </p>
     @else
-      <p class="mt-1 text-sm">Dibuka setelah event ditandai selesai.</p>
+      <p class="mt-1 text-sm">Dibuka setelah event ditandai terlaksana.</p>
     @endif
   </div>
 </div>

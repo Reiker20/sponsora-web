@@ -70,7 +70,7 @@ class LaporanKeuanganTest extends TestCase
             'target_dana' => 10000000,
             'benefit_sponsor' => 'Logo pada backdrop',
             'tanggal_pelaksanaan' => now()->subDays(5),
-            'status' => 'Selesai',
+            'status' => 'Terlaksana',
         ]);
 
         Commitment::create([

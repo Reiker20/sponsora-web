@@ -37,7 +37,11 @@
       <span class="text-xs text-gray-500">Batas Waktu Pelaporan</span>
       <p class="font-bold text-gray-800">{{ $event->batas_laporan?->format('d M Y') ?? '-' }}</p>
       <div class="mt-1">
-        @if($keuangan?->isSent() && $hasil?->isSent())
+        @if($keuangan?->needsRevision() || $hasil?->needsRevision())
+          <x-badge s="Perlu Revisi"/>
+        @elseif($event->status === 'Selesai')
+          <x-badge s="Selesai"/>
+        @elseif($keuangan?->isDeliveredWithoutRevision() && $hasil?->isDeliveredWithoutRevision())
           <span class="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">✅ Lengkap</span>
         @elseif($isTerlambat)
           <x-badge s="Terlambat"/>

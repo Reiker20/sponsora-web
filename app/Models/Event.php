@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class Event extends Model
 {
+    public const POST_EVENT_STATUSES = ['Terlaksana', 'Dilaporkan', 'Selesai'];
+
     protected $fillable = [
         'organizer_id', 'category_id', 'judul', 'deskripsi', 'lokasi', 'penerima_manfaat', 'tanggal_pelaksanaan',
         'target_dana', 'benefit_sponsor', 'cover', 'nama_bank', 'nomor_rekening', 'atas_nama_rekening', 'qris_image',
@@ -105,7 +107,32 @@ class Event extends Model
 
     public function isEditable(): bool        { return in_array($this->status, ['Draft', 'Perlu Revisi'], true); }
     public function acceptsCommitments(): bool { return $this->status === 'Terverifikasi'; }
-    public function isPublic(): bool          { return in_array($this->status, ['Terverifikasi', 'Selesai', 'Dilaporkan'], true); }
+    public function isInReportingCycle(): bool { return in_array($this->status, self::POST_EVENT_STATUSES, true); }
+    public function isPublic(): bool          { return in_array($this->status, ['Terverifikasi', ...self::POST_EVENT_STATUSES], true); }
+
+    /** Menyelaraskan status pasca-pelaksanaan event (Terlaksana / Dilaporkan / Selesai) berdasarkan status laporan. */
+    public function syncReportingStatus(): void
+    {
+        if (! $this->isInReportingCycle()) {
+            return;
+        }
+
+        $reports = $this->reports()->get();
+        $keuangan = $reports->firstWhere('jenis', 'keuangan');
+        $hasil = $reports->firstWhere('jenis', 'hasil_program');
+
+        if ($keuangan?->isApprovedBySponsors() && $hasil?->isApprovedBySponsors()) {
+            $nextStatus = 'Selesai';
+        } elseif ($keuangan?->isDeliveredWithoutRevision() && $hasil?->isDeliveredWithoutRevision()) {
+            $nextStatus = 'Dilaporkan';
+        } else {
+            $nextStatus = 'Terlaksana';
+        }
+
+        if ($this->status !== $nextStatus) {
+            $this->update(['status' => $nextStatus]);
+        }
+    }
 
     public function acceptedSponsorIds()
     {

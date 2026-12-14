@@ -55,7 +55,7 @@ class LaporanHasilProgramTest extends TestCase
         $this->category = Category::create(['nama_kategori' => 'Pendidikan']);
     }
 
-    private function buatEvent(string $status = 'Selesai'): Event
+    private function buatEvent(string $status = 'Terlaksana'): Event
     {
         $event = Event::create([
             'organizer_id' => $this->organizerProfile->id,
@@ -321,7 +321,7 @@ class LaporanHasilProgramTest extends TestCase
         Report::create(['event_id' => $event->id, 'jenis' => 'keuangan', 'status' => 'Dikirim', 'tanggal_kirim' => now()]);
 
         $this->kirimHasil($event);
-        $this->assertSame('Selesai', $event->fresh()->status);
+        $this->assertSame('Terlaksana', $event->fresh()->status);
 
         $this->setujuiHasilOlehAdmin($event);
 

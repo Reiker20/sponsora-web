@@ -277,7 +277,7 @@ class EndToEndAndAntiFraudTest extends TestCase
             ->assertSee('Disalurkan')
             ->assertSee('Lihat bukti penyaluran');
 
-        // 7. Organizer menandai event Selesai & mengajukan Laporan Keuangan -> Admin verifikasi -> Sponsor sah dapat melihat laporan
+        // 7. Organizer menandai event Terlaksana & mengajukan Laporan Keuangan -> Admin verifikasi -> Sponsor sah dapat melihat laporan
         $this->actingAs($this->organizerUser)
             ->post(route('organizer.proposals.selesai', $event))
             ->assertSessionHas('success');
@@ -429,7 +429,7 @@ class EndToEndAndAntiFraudTest extends TestCase
             ->assertForbidden();
 
         // Sponsor fiktif (Rp 0) DILARANG melihat/merevisi laporan & mengintip nota privat
-        $event->update(['status' => 'Selesai', 'tanggal_selesai' => today(), 'batas_laporan' => today()->addDays(14)]);
+        $event->update(['status' => 'Terlaksana', 'tanggal_selesai' => today(), 'batas_laporan' => today()->addDays(14)]);
         $report = Report::create(['event_id' => $event->id, 'jenis' => 'keuangan', 'status' => 'Dikirim', 'tanggal_kirim' => now()]);
         Storage::disk('local')->put('bukti/nota-rahasia.pdf', 'pdf');
         $item = ReportItem::create(['report_id' => $report->id, 'uraian' => 'Pembelian Logistik', 'nominal' => 500000, 'bukti_berkas' => 'bukti/nota-rahasia.pdf']);
